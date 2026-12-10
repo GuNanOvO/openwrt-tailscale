@@ -109,10 +109,14 @@ jobs:
       - name: Check Latest Go Version
         id: check_go
         run: |
-          GO_TAG=$(curl -s https://go.dev/VERSION?m=text | head -1)
+          set -euo pipefail
+          GO_TAG=$(curl -fsSL https://go.dev/VERSION?m=text | sed -n '1p')
+          test -n "$GO_TAG"
+          case "$GO_TAG" in go[0-9]*) ;; *) echo "Invalid Go tag: $GO_TAG"; exit 1 ;; esac
           echo "GO_TAG=$GO_TAG" >> "$GITHUB_ENV"
 
           GO_VER="${GO_TAG#go}"
+          echo "$GO_VER" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$'
           echo "Detected Go Version: $GO_VER"
 
           echo "go_version=$GO_VER" >> "$GITHUB_OUTPUT"
