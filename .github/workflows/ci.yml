@@ -60,6 +60,8 @@ jobs:
           done
       - name: ShellCheck
         run: shellcheck -S error install.sh install_en.sh build_scripts/*.sh .github/scripts/*.sh package/tailscale/files/tailscale.init
+      - name: Test tailscale init group option
+        run: docker run --rm -v "$PWD:/repo:ro" busybox:1.36 sh /repo/.github/scripts/test-tailscale-init.sh /repo
 
   package_metadata:
     name: Package metadata
