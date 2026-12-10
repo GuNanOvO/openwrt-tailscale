@@ -8,21 +8,39 @@ description: 一键安装脚本完整参考 — 所有 CLI 选项、安装模式
 一键安装脚本是在 OpenWrt 设备上运行 Tailscale 最简单的方式。脚本会自动检测设备架构、包管理器并处理所有设置。
 
 ::: warning 请选择正确的脚本
-| 脚本 | 语言 | 代理 | 适用用户 |
-|------|------|------|---------|
-| `install.sh` | 中文 | 内置 **第三方** GitHub 代理加速 | **中国大陆用户专用** |
-| `install_en.sh` | English | 无代理 | 非中国大陆用户 |
+| 脚本 | 语言 | 适用用户 |
+|------|------|---------|
+| `install.sh` | 中文 | 中国大陆用户 |
+| `install_en.sh` | English | 非中国大陆用户 |
 :::
 
 ## 快速使用
-### 中国大陆用户（中文版，带代理）
-内置第三方 GitHub 代理加速，解决国内无法直连 GitHub 的问题。  
+### 中国大陆用户（中文版）
+下载脚本本身可以选择直连、jsDelivr 镜像或第三方代理；脚本运行后所需的软件包与资源也会按自身的代理列表选择下载源。  
 For Mainland China users only. For other regions, please use `install_en.sh`.
+
+**方式一：直连 GitHub（推荐，无第三方代理）**
 ```sh
-# 中国大陆用户（中文版，带代理）
+# 方式一：直连 GitHub
+wget -O /usr/sbin/install.sh https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/install.sh && chmod +x /usr/sbin/install.sh && /usr/sbin/install.sh
+```
+
+**方式二：jsDelivr 镜像（GitHub 访问受限时使用）**
+```sh
+# 方式二：jsDelivr 镜像
+wget -O /usr/sbin/install.sh https://cdn.jsdelivr.net/gh/GuNanOvO/openwrt-tailscale@main/install.sh && chmod +x /usr/sbin/install.sh && /usr/sbin/install.sh
+```
+> jsDelivr 对分支文件存在缓存；如果刚刚发布了新版本，请优先使用直连方式。
+
+**方式三：第三方加速代理（备选）**
+```sh
+# 方式三：第三方加速代理
 wget -O /usr/sbin/install.sh https://ghfast.top/https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/install.sh && chmod +x /usr/sbin/install.sh && /usr/sbin/install.sh
 ```
-本仓库脚本**按原样**提供，请自行决定是否使用，本仓库不为三方代理安全性负责。你已被警告。  
+
+::: danger 第三方代理免责声明
+第三方加速代理不受本项目管控。我们仅考虑到部分网络访问 GitHub 受限，才提供这些我们认为相对可靠的代理作为备选；其可用性、稳定性与安全性由对应服务提供方负责，本项目不作任何保证。使用第三方代理意味着下载请求会经过该服务，请自行评估风险。请优先使用直连或 jsDelivr。
+:::
 
 ### 非中国大陆用户（英文版，无代理）
 英文版本，不带有任何网络代理，请在网络环境良好的情况下使用。
@@ -35,7 +53,7 @@ wget -O /usr/sbin/install.sh https://raw.githubusercontent.com/GuNanOvO/openwrt-
 使用你自己的 GitHub 代理。脚本只会尝试该代理 — 不会回退到内置代理。
 ```sh
 # 自定义代理（将 URL 替换为你自己的代理）
-wget -O /usr/bin/install.sh https://ghfast.top/https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/install.sh && chmod +x /usr/bin/install.sh && /usr/bin/install.sh --custom-proxy
+wget -O /usr/bin/install.sh https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/install.sh && chmod +x /usr/bin/install.sh && /usr/bin/install.sh --custom-proxy
 ```
 
 脚本会启动交互式菜单。也可以通过命令行参数跳过菜单：
@@ -253,6 +271,8 @@ sh install.sh --cron-remove
 ## 代理支持
 
 ### 内置代理（install.sh）
+
+以下代理仅用于脚本运行时下载软件包与元数据；下载脚本本身可以选择直连、jsDelivr 或第三方代理（见上文）。这些第三方代理同样不受本项目管控。
 
 中文脚本（`install.sh`）会按顺序自动尝试多个 GitHub 代理：
 

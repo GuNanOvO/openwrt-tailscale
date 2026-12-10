@@ -8,10 +8,10 @@ description: Complete reference for the one-click install script — all CLI opt
 The one-click install script is the easiest way to get Tailscale running on your OpenWrt device. It auto-detects your architecture, package manager, and handles all the setup.
 
 ::: warning Choose the Right Script
-| Script | Language | Proxy | Target Users |
-|--------|----------|-------|-------------|
-| `install.sh` | 中文 | Built-in **third-party** GitHub proxy acceleration | **中国大陆用户专用** |
-| `install_en.sh` | English | No proxy | International users |
+| Script | Language | Target Users |
+|--------|----------|-------------|
+| `install.sh` | 中文 | Mainland China users |
+| `install_en.sh` | English | International users |
 :::
 
 ## Quick Usage
@@ -23,20 +23,38 @@ English version, no network proxy. Please use it in a good network environment.
 wget -O /usr/sbin/install.sh https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/install_en.sh && chmod +x /usr/sbin/install.sh && /usr/sbin/install.sh
 ```
 
-### Mainland China Users (Chinese, with proxy)
-Built-in third-party GitHub proxy acceleration to solve GitHub connectivity issues in mainland China.  
+### Mainland China Users (Chinese script)
+You can fetch the script itself directly, via the jsDelivr mirror, or through a third-party proxy. Once running, the script also chooses its own download source for packages and resources.  
 For Mainland China users only. For other regions, please use `install_en.sh`.
+
+**Option 1: Direct GitHub (recommended, no third-party proxy)**
 ```sh
-# Mainland China users (Chinese, with proxy)
+# Option 1: direct GitHub
+wget -O /usr/sbin/install.sh https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/install.sh && chmod +x /usr/sbin/install.sh && /usr/sbin/install.sh
+```
+
+**Option 2: jsDelivr mirror (when GitHub is restricted)**
+```sh
+# Option 2: jsDelivr mirror
+wget -O /usr/sbin/install.sh https://cdn.jsdelivr.net/gh/GuNanOvO/openwrt-tailscale@main/install.sh && chmod +x /usr/sbin/install.sh && /usr/sbin/install.sh
+```
+> jsDelivr caches branch files; if a new version was just released, prefer the direct URL.
+
+**Option 3: Third-party proxy (fallback)**
+```sh
+# Option 3: third-party proxy
 wget -O /usr/sbin/install.sh https://ghfast.top/https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/install.sh && chmod +x /usr/sbin/install.sh && /usr/sbin/install.sh
 ```
-This repository provides the script **as-is**. You are responsible for deciding whether to use it. This repository is not responsible for the security of third-party proxies. You have been warned.  
+
+::: danger Third-Party Proxy Disclaimer
+Third-party proxies are not controlled by this project. We provide proxies we consider relatively reliable only because some networks cannot reach GitHub; their availability, stability, and security are the responsibility of their operators, and this project makes no guarantees. Using a third-party proxy means your download passes through that service — evaluate the risk yourself. Prefer the direct URL or jsDelivr.
+:::
 
 ### Custom Proxy
 Use your own GitHub proxy. The script will only try your proxy — no fallback to built-in proxies.
 ```sh
 # Custom proxy (replace the URL with your own proxy)
-wget -O /usr/bin/install.sh https://ghfast.top/https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/install.sh && chmod +x /usr/bin/install.sh && /usr/bin/install.sh --custom-proxy
+wget -O /usr/bin/install.sh https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/install.sh && chmod +x /usr/bin/install.sh && /usr/bin/install.sh --custom-proxy
 ```
 
 The script launches an interactive menu. You can also bypass the menu with command-line arguments:
@@ -254,6 +272,8 @@ sh install.sh --cron-remove
 ## Proxy Support
 
 ### Built-in Proxies (install.sh)
+
+These proxies are only used by the script at runtime to download packages and metadata. The script itself can be fetched directly, via jsDelivr, or through a third-party proxy (see above). Those third-party proxies are likewise not controlled by this project.
 
 The Chinese script (`install.sh`) automatically tries multiple GitHub proxies in order:
 
