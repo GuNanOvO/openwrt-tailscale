@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  OPENWRT_APK_SDK: "25.12.0"
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -118,8 +121,6 @@ jobs:
           name: x86_64
           path: smoke-artifacts
       - name: Verify x86_64 package contents
-        env:
-          OPENWRT_APK_SDK: "25.12.0"
         run: bash .github/scripts/verify-smoke-artifact.sh smoke-artifacts x86_64
 
   ci_required:
@@ -127,6 +128,7 @@ jobs:
     if: ${{ !cancelled() }}
     needs: [actionlint, shellcheck, package_metadata, docs, smoke, smoke_verify]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Verify all required jobs succeeded
         run: |

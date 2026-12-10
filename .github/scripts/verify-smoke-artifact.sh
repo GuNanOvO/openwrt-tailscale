@@ -61,7 +61,7 @@ check_tree() {
     [ -f "$root/etc/config/tailscale" ] || fail "missing /etc/config/tailscale"
     [ "$(stat -c %a "$root/etc/config/tailscale")" = "644" ] || fail "wrong config permissions"
     file "$root/usr/sbin/tailscaled" | grep -q 'ELF 64-bit' || fail "tailscaled is not ELF64"
-    file "$root/usr/sbin/tailscaled" | grep -Eq 'x86-64|advanced micro devices x86-64' ||
+    file "$root/usr/sbin/tailscaled" | grep -Eiq 'x86-64|x86_64|advanced micro devices x86-64' ||
         fail "tailscaled is not x86_64"
 }
 
@@ -80,10 +80,11 @@ note "IPK OK"
 note "checking APK contents (apk-tools v3)"
 mkdir -p "$tmp/apk-root"
 docker run --rm \
+    -u "$(id -u):$(id -g)" \
     -v "$artifact_dir:/art:ro" \
     -v "$tmp/apk-root:/out" \
     "$sdk_image" \
-    sh -c '/builder/staging_dir/host/bin/apk --allow-untrusted extract --destination /out --no-chown /art/'$(basename "$apk")
+    sh -c '/builder/staging_dir/host/bin/apk --allow-untrusted extract --destination /out --no-chown "/art/$1"' _ "$(basename "$apk")"
 check_tree "$tmp/apk-root"
 note "APK OK"
 
