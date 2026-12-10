@@ -60,6 +60,7 @@ jobs:
     outputs:
       upx_ver: ${{ steps.check_upx.outputs.upx_ver }}
       go_version: ${{ steps.check_go.outputs.go_version }}
+      ts_source: ${{ steps.check_go.outputs.ts_source }}
     steps:
       # ----------------- UPX -----------------
       - name: Check Latest UPX Version
@@ -106,21 +107,43 @@ jobs:
           key: upx-linux-amd64-${{ steps.check_upx.outputs.upx_ver }}
 
       # ----------------- Go -----------------
-      - name: Check Latest Go Version
+      - name: Checkout package Makefile
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          path: repo
+          sparse-checkout: package/tailscale/Makefile
+          sparse-checkout-cone-mode: false
+
+      - name: Read Tailscale Go version
         id: check_go
         run: |
           set -euo pipefail
-          GO_TAG=$(curl -fsSL https://go.dev/VERSION?m=text | sed -n '1p')
-          test -n "$GO_TAG"
-          case "$GO_TAG" in go[0-9]*) ;; *) echo "Invalid Go tag: $GO_TAG"; exit 1 ;; esac
-          echo "GO_TAG=$GO_TAG" >> "$GITHUB_ENV"
-
-          GO_VER="${GO_TAG#go}"
+          MFILE=/tmp/ts.mk
+          sed -E '/^[[:space:]]*(-?include|sinclude)[[:space:]]/d' repo/package/tailscale/Makefile > "$MFILE"
+          TS_SOURCE=$(make -sf "$MFILE" --eval='print:;@printf "%s\n" "$(PKG_SOURCE)"' print)
+          test -n "$TS_SOURCE"
+          TS_SOURCE_URL=$(make -sf "$MFILE" --eval='print:;@printf "%s\n" "$(PKG_SOURCE_URL)"' print)
+          test -n "$TS_SOURCE_URL"
+          curl -fsSL "$TS_SOURCE_URL" -o "$TS_SOURCE"
+          TOOLCHAIN_FILE=$(tar -tzf "$TS_SOURCE" | grep '/go.toolchain.version$' | head -1)
+          test -n "$TOOLCHAIN_FILE"
+          GO_VER=$(tar -xOf "$TS_SOURCE" "$TOOLCHAIN_FILE")
           echo "$GO_VER" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$'
-          echo "Detected Go Version: $GO_VER"
+          TS_VERSION=$(sed -n 's/^PKG_VERSION:=//p' "$MFILE")
+          echo "Tailscale $TS_VERSION requires Go $GO_VER"
 
           echo "go_version=$GO_VER" >> "$GITHUB_OUTPUT"
           echo "GO_VERSION=$GO_VER" >> "$GITHUB_ENV"
+          echo "GO_TAG=go$GO_VER" >> "$GITHUB_ENV"
+          echo "ts_source=$TS_SOURCE" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Tailscale source tarball
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ steps.check_go.outputs.ts_source }}
+          retention-days: 1
 
       - name: Restore Go Cache
         id: cache_go
@@ -255,6 +278,14 @@ jobs:
           echo "Directories prepared with permissions:"
           ls -la
 
+      - name: Download Tailscale source tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.prepare.outputs.ts_source }}
+          path: dl
+          skip-decompress: true
+
+
       - name: Build with OpenWRT 24.10 SDK Docker
         run: |
           if echo "${{ env.SKIP_TARGETS_24 }}" | grep -qw "${{ matrix.platform }}"; then
@@ -267,6 +298,7 @@ jobs:
               -v "$(pwd)/keys:/builder/keys:ro,z" \
               -v "$(pwd)/upx:/builder/upx:ro,z" \
               -v "$(pwd)/go:/builder/go:ro,z" \
+              -v "$(pwd)/dl/${{ needs.prepare.outputs.ts_source }}:/builder/dl/${{ needs.prepare.outputs.ts_source }}:ro,z" \
               -e TERM=xterm \
               -e FORCE=1 \
               -e SKIP_SIGNING="${SKIP_SIGNING}" \
@@ -286,6 +318,7 @@ jobs:
               -v "$(pwd)/keys:/builder/keys:ro,z" \
               -v "$(pwd)/upx:/builder/upx:ro,z" \
               -v "$(pwd)/go:/builder/go:ro,z" \
+              -v "$(pwd)/dl/${{ needs.prepare.outputs.ts_source }}:/builder/dl/${{ needs.prepare.outputs.ts_source }}:ro,z" \
               -e TERM=xterm \
               -e FORCE=1 \
               -e SKIP_SIGNING="${SKIP_SIGNING}" \
