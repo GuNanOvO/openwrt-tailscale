@@ -74,6 +74,18 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: ${{ env.ARTIFACT_DIR }}
+          merge-multiple: true
+          skip-decompress: true
+
+      # download-artifact extracts a single artifact directly into the target
+      # path instead of a per-platform directory. Keep the archive and extract
+      # it ourselves so the layout is identical for one or many platforms.
+      - name: Extract Artifacts
+        run: |
+          for ziparchive in "${{ env.ARTIFACT_DIR }}"/*.zip; do
+            [ -f "$ziparchive" ] || continue
+            unzip -q "$ziparchive" -d "${ziparchive%.zip}"
+          done
 
       - name: List Downloaded Artifacts
         run: |
@@ -230,6 +242,18 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: ${{ env.ARTIFACT_DIR }}
+          merge-multiple: true
+          skip-decompress: true
+
+      # download-artifact extracts a single artifact directly into the target
+      # path instead of a per-platform directory. Keep the archive and extract
+      # it ourselves so the layout is identical for one or many platforms.
+      - name: Extract Artifacts
+        run: |
+          for ziparchive in "${{ env.ARTIFACT_DIR }}"/*.zip; do
+            [ -f "$ziparchive" ] || continue
+            unzip -q "$ziparchive" -d "${ziparchive%.zip}"
+          done
 
       - name: List Downloaded Artifacts
         run: |
