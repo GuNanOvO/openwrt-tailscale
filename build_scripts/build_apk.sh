@@ -64,22 +64,30 @@ fi
 # name apk clients construct from the index, so no renaming is needed.
 
 # change to package directory for index generation and signing
-echo "Making index and signing index..."
+SKIP_SIGNING="${SKIP_SIGNING:-0}"
+echo "Making index (SKIP_SIGNING=$SKIP_SIGNING)..."
 cd /builder/bin/packages/${TARGET_ARCH}/base
 
-# generate index for apk repository and sign it with the provided RSA key
-/builder/staging_dir/host/bin/apk mkndx \
-    --output packages.adb \
-    --sign-key /builder/keys/key-build.rsa \
-    --keys-dir /builder/keys/ \
-    --allow-untrusted \
-    "$(basename "$SDK_APK")"
+# generate index for the apk repository; smoke builds skip signing
+if [ "$SKIP_SIGNING" = "1" ]; then
+    /builder/staging_dir/host/bin/apk mkndx \
+        --output packages.adb \
+        --allow-untrusted \
+        "$(basename "$SDK_APK")"
+else
+    /builder/staging_dir/host/bin/apk mkndx \
+        --output packages.adb \
+        --sign-key /builder/keys/key-build.rsa \
+        --keys-dir /builder/keys/ \
+        --allow-untrusted \
+        "$(basename "$SDK_APK")"
+fi
 
-# check if the index file and signature file is generated
+# check if the index file is generated
 if [ -f packages.adb ] ; then
-    echo "Index Generation and Signing Success: packages.adb generated"
+    echo "Index Generation Success: packages.adb generated (SKIP_SIGNING=$SKIP_SIGNING)"
     ls -lh
 else
-    echo "Error: Package signing failed, packages.adb not found or empty"
+    echo "Error: Package index generation failed, packages.adb not found or empty"
     exit 1
 fi

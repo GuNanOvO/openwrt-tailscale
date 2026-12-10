@@ -69,18 +69,32 @@ PKG_RELEASE=$(basename "$SDK_IPK" | sed -E 's/^tailscale_.*-r([0-9]+)_.*\.ipk$/\
 mv "$SDK_IPK" /builder/bin/packages/${TARGET_ARCH}/base/tailscale-${PKG_VERSION}-r${PKG_RELEASE}.ipk
 ls -lh /builder/bin/packages/${TARGET_ARCH}/base/tailscale-${PKG_VERSION}-r${PKG_RELEASE}.ipk
 
-cp /builder/keys/key-build.sec ./key-build
-make package/index -j$(nproc) V=s
+SKIP_SIGNING="${SKIP_SIGNING:-0}"
+if [ "$SKIP_SIGNING" = "1" ]; then
+    # smoke builds: generate an unsigned index instead of requiring key-build
+    make package/index CONFIG_SIGNED_PACKAGES= -j$(nproc) V=s
+else
+    cp /builder/keys/key-build.sec ./key-build
+    make package/index -j$(nproc) V=s
+fi
 
 cd /builder/bin/packages/${TARGET_ARCH}/base
-# Sign the Packages file using usign with the provided private key
-# /builder/staging_dir/host/bin/usign -S -m Packages -s /builder/keys/key-build.sec
 
-# check if the index file and signature file is generated
-if [ -f Packages ] && [ -s Packages.gz ] && [ -f Packages.sig ]; then
-    echo "Index Generation and Signing Success: Packages, Packages.gz, and Packages.sig generated"
-    ls -lh
+# check if the index files (and signature for signed builds) are generated
+if [ "$SKIP_SIGNING" = "1" ]; then
+    if [ -f Packages ] && [ -s Packages.gz ]; then
+        echo "Index Generation Success (unsigned): Packages and Packages.gz generated"
+        ls -lh
+    else
+        echo "Error: Package index generation failed, Packages or Packages.gz missing"
+        exit 1
+    fi
 else
-    echo "Error: Package signing failed, Packages.sig not found or empty"
-    exit 1
+    if [ -f Packages ] && [ -s Packages.gz ] && [ -f Packages.sig ]; then
+        echo "Index Generation and Signing Success: Packages, Packages.gz, and Packages.sig generated"
+        ls -lh
+    else
+        echo "Error: Package signing failed, Packages.sig not found or empty"
+        exit 1
+    fi
 fi
