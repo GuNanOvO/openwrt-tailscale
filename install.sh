@@ -553,7 +553,7 @@ remove() {
     echo "[INFO]: 清理tailscale相关文件..."
     for dir in $directories; do
         for bin in $binaries; do
-            if [ -f "$dir/$bin" ]; then
+            if [ -f "$dir/$bin" ] || [ -L "$dir/$bin" ]; then
                 echo "[INFO]: 删除文件: $dir/$bin"
                 rm -rf $dir/$bin
                 echo "[INFO]: 已删除文件: $dir/$bin"
@@ -588,7 +588,7 @@ remove_unknown_file() {
         echo "[INFO]: 扫描tailscale残留文件..."
         for dir in $directories; do
             for file in $files; do
-                if [ -f "$dir/$file" ]; then
+                if [ -f "$dir/$file" ] || [ -L "$dir/$file" ]; then
                     echo "[INFO]: 找到文件: $dir/$file"
                 fi
             done
@@ -602,7 +602,7 @@ remove_unknown_file() {
 
             for dir in $directories; do
                 for file in $files; do
-                    if [ -f "$dir/$file" ]; then
+                    if [ -f "$dir/$file" ] || [ -L "$dir/$file" ]; then
                         echo "[INFO]: 删除文件: $dir/$file"
                         rm -rf $dir/$file
                         echo "[INFO]: 已删除文件: $dir/$file"
@@ -2614,6 +2614,11 @@ show_help() {
 }
 
 
+# Unit tests source this file with INSTALL_SH_TESTING=1 to access helpers.
+if [ "${INSTALL_SH_TESTING:-0}" = "1" ]; then
+    return 0 2>/dev/null || exit 0
+fi
+
 # 读取参数
 BIN_INSTALL="false"
 DOWNLOAD_ONLY="false"
@@ -2668,6 +2673,10 @@ for arg in "$@"; do
         CRON_REMOVE="true"
         ;;
     --custom-proxy)
+        if [ ! -t 0 ]; then
+            echo "[ERROR]: --custom-proxy requires an interactive terminal" >&2
+            exit 1
+        fi
         while true; do
             echo "╔═══════════════════════════════════════════════════════╗"
             echo "║ [WARNING]!!!请您确认以下信息:                         ║"
@@ -2748,6 +2757,11 @@ main() {
     script_info
     option_menu
 }
+
+if [ "$prev_arg" = "--install-path" ]; then
+    echo "[ERROR]: --install-path requires a path" >&2
+    exit 1
+fi
 
 # 安装模式互斥检查
 _mode_count=0

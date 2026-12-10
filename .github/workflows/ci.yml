@@ -55,8 +55,14 @@ jobs:
           for f in install.sh install_en.sh package/tailscale/files/tailscale.init; do
             sh -n "$f"
           done
-          for f in build_scripts/*.sh .github/scripts/*.sh; do
+          for f in build_scripts/*.sh; do
             bash -n "$f"
+          done
+          for f in .github/scripts/*.sh; do
+            case "$(head -n 1 "$f")" in
+              *bash*) bash -n "$f" ;;
+              *) sh -n "$f" ;;
+            esac
           done
       - name: ShellCheck
         run: shellcheck -S error install.sh install_en.sh build_scripts/*.sh .github/scripts/*.sh package/tailscale/files/tailscale.init
@@ -81,6 +87,19 @@ jobs:
           grep -q '^PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)\.tar\.gz$' "$f"
           grep -q '^PKG_SOURCE_URL:=https://codeload.github.com/tailscale/tailscale/' "$f"
           echo "OK: $version-r$release"
+
+  install_scripts:
+    name: Installer script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test install.sh argument handling
+        run: bash .github/scripts/test-install-scripts.sh
+      - name: Test install.sh helper functions
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" busybox:1.36 sh /repo/.github/scripts/test-install-functions.sh /repo /repo/install.sh
+          docker run --rm -v "$PWD:/repo:ro" busybox:1.36 sh /repo/.github/scripts/test-install-functions.sh /repo /repo/install_en.sh
 
   docs:
     name: Docs build
@@ -126,7 +145,7 @@ jobs:
   ci_required:
     name: CI required
     if: ${{ !cancelled() }}
-    needs: [actionlint, shellcheck, package_metadata, docs, smoke, smoke_verify]
+    needs: [actionlint, shellcheck, package_metadata, install_scripts, docs, smoke, smoke_verify]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -137,6 +156,7 @@ jobs:
             "actionlint=${{ needs.actionlint.result }}" \
             "shellcheck=${{ needs.shellcheck.result }}" \
             "package-metadata=${{ needs.package_metadata.result }}" \
+            "install-scripts=${{ needs.install_scripts.result }}" \
             "docs=${{ needs.docs.result }}" \
             "smoke=${{ needs.smoke.result }}" \
             "smoke-verify=${{ needs.smoke_verify.result }}"; do

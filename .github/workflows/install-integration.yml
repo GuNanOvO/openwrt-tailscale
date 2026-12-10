@@ -1,0 +1,63 @@
+name: Installer integration tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - install.sh
+      - install_en.sh
+      - .github/scripts/test-install-integration.sh
+      - .github/workflows/install-integration.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rootfs:
+    name: ${{ matrix.script }} (${{ matrix.mode }}) on ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: openwrt/rootfs:x86_64-openwrt-25.12
+            script: install.sh
+            mode: persistent
+          - image: openwrt/rootfs:x86_64-openwrt-25.12
+            script: install_en.sh
+            mode: persistent
+          - image: openwrt/rootfs:x86_64-openwrt-25.12
+            script: install.sh
+            mode: bin
+          - image: openwrt/rootfs:x86_64-openwrt-25.12
+            script: install_en.sh
+            mode: bin
+          - image: openwrt/rootfs:x86_64-openwrt-25.12
+            script: install.sh
+            mode: temp
+          - image: openwrt/rootfs:x86_64-openwrt-25.12
+            script: install_en.sh
+            mode: temp
+          - image: openwrt-rootfs:24.10.4
+            script: install.sh
+            mode: persistent
+          - image: openwrt-rootfs:24.10.4
+            script: install_en.sh
+            mode: persistent
+    steps:
+      - uses: actions/checkout@v7
+      - name: Import fixed OpenWrt 24.10.4 rootfs
+        if: matrix.image == 'openwrt-rootfs:24.10.4'
+        run: |
+          set -euo pipefail
+          curl -fsSL https://downloads.openwrt.org/releases/24.10.4/targets/x86/64/openwrt-24.10.4-x86-64-rootfs.tar.gz -o /tmp/rootfs.tar.gz
+          echo "e7f8ab84eef55c7eb23492de7b0517dbc23fbedaa4abbb680fe64720c309dc03  /tmp/rootfs.tar.gz" | sha256sum -c -
+          docker import /tmp/rootfs.tar.gz openwrt-rootfs:24.10.4
+      - name: Install and uninstall in OpenWrt rootfs
+        run: bash .github/scripts/test-install-integration.sh "${{ matrix.image }}" "${{ matrix.script }}" "${{ matrix.mode }}"
