@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       ref:
-        description: 'Git ref or SHA to build (empty = triggering commit)'
+        description: 'Git ref or SHA to build (empty = triggering commit; leave empty when publishing)'
         type: string
         default: ''
       retention_days:
@@ -24,6 +24,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: build-tailscale-${{ github.ref }}
+  cancel-in-progress: false
 
 # If you are forking this repo, update the env values below to match your fork.
 # See `.github/FORK.md` for the full forking guide, including required repository secrets.

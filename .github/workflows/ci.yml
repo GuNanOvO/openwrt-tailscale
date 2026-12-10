@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  OPENWRT_APK_SDK: "25.12.0"
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -52,13 +55,13 @@ jobs:
           for f in install.sh install_en.sh package/tailscale/files/tailscale.init; do
             sh -n "$f"
           done
-          for f in build_scripts/*.sh; do
+          for f in build_scripts/*.sh .github/scripts/*.sh; do
             bash -n "$f"
           done
       - name: ShellCheck
-        run: shellcheck -S error install.sh install_en.sh build_scripts/*.sh package/tailscale/files/tailscale.init
+        run: shellcheck -S error install.sh install_en.sh build_scripts/*.sh .github/scripts/*.sh package/tailscale/files/tailscale.init
 
-  package-metadata:
+  package_metadata:
     name: Package metadata
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -105,3 +108,41 @@ jobs:
       ref: ${{ github.sha }}
       retention_days: 1
       sign: false
+
+  smoke_verify:
+    name: Verify smoke artifact
+    needs: [smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: x86_64
+          path: smoke-artifacts
+      - name: Verify x86_64 package contents
+        run: bash .github/scripts/verify-smoke-artifact.sh smoke-artifacts x86_64
+
+  ci_required:
+    name: CI required
+    if: ${{ !cancelled() }}
+    needs: [actionlint, shellcheck, package_metadata, docs, smoke, smoke_verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all required jobs succeeded
+        run: |
+          set -euo pipefail
+          for entry in \
+            "actionlint=${{ needs.actionlint.result }}" \
+            "shellcheck=${{ needs.shellcheck.result }}" \
+            "package-metadata=${{ needs.package_metadata.result }}" \
+            "docs=${{ needs.docs.result }}" \
+            "smoke=${{ needs.smoke.result }}" \
+            "smoke-verify=${{ needs.smoke_verify.result }}"; do
+            echo "$entry"
+            case "${entry#*=}" in
+              success) ;;
+              *) echo "required job did not succeed: $entry"; exit 1 ;;
+            esac
+          done
