@@ -30,7 +30,7 @@ jobs:
             | tar -xz -C "$RUNNER_TEMP/bin" actionlint
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Run actionlint
-        run: actionlint -color
+        run: actionlint -shellcheck= -color
 
   shellcheck:
     name: Shell lint

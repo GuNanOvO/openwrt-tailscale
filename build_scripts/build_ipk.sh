@@ -70,10 +70,13 @@ mv "$SDK_IPK" /builder/bin/packages/${TARGET_ARCH}/base/tailscale-${PKG_VERSION}
 ls -lh /builder/bin/packages/${TARGET_ARCH}/base/tailscale-${PKG_VERSION}-r${PKG_RELEASE}.ipk
 
 SKIP_SIGNING="${SKIP_SIGNING:-0}"
-if [ "$SKIP_SIGNING" != "1" ]; then
+if [ "$SKIP_SIGNING" = "1" ]; then
+    # smoke builds: generate an unsigned index instead of requiring key-build
+    make package/index CONFIG_SIGNED_PACKAGES= -j$(nproc) V=s
+else
     cp /builder/keys/key-build.sec ./key-build
+    make package/index -j$(nproc) V=s
 fi
-make package/index -j$(nproc) V=s
 
 cd /builder/bin/packages/${TARGET_ARCH}/base
 
