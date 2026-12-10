@@ -15,6 +15,20 @@ The helper script is stored in [build_scripts/prepare_go_for_openwrt.sh](../../b
 > [!NOTE]
 > By default this package will use nftables. If you wish to use iptables, the config file `/etc/config/tailscale` can be modfied, changing the line `fw_mode 'nftables'` to `fw_mode 'iptables'`. You can then run `/etc/init.d/tailscale restart` to restart tailscale using your chosen method
 
+## Optional procd group
+
+If you need to match tailscaled's own egress traffic, for example with an nftables `meta skgid` rule for policy-based DNS routing, run the daemon with a dedicated primary group:
+
+```sh
+# Create the group once, or use an existing group
+grep -q '^tsdns:' /etc/group || echo 'tsdns:x:65533:' >> /etc/group
+uci set tailscale.settings.group='tsdns'
+uci commit tailscale
+/etc/init.d/tailscale restart
+```
+
+The group must already exist in `/etc/group`; the init script refuses to start if it does not. The default is the root group. This changes only the primary GID; tailscaled still runs as root with its normal capabilities.
+
 ## First setup
 
 First, enable and run daemon

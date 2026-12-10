@@ -41,6 +41,20 @@ tailscale up \
 | `--accept-routes` | 接受其他设备通告的路由 |
 | `--netfilter-mode=off` | 禁用 netfilter（OpenWrt 22.03 必需） |
 
+## 可选 procd 组
+
+如果需要匹配 tailscaled 自身的出站流量，例如用 nftables `meta skgid` 做策略 DNS 分流，可以让它以专用主组运行：
+
+```sh
+# 创建一次组，或使用已有组
+grep -q '^tsdns:' /etc/group || echo 'tsdns:x:65533:' >> /etc/group
+uci set tailscale.settings.group='tsdns'
+uci commit tailscale
+/etc/init.d/tailscale restart
+```
+
+该组必须已存在于 `/etc/group`，否则 init 脚本会拒绝启动。默认使用 root 组。这里只修改主 GID，tailscaled 仍以 root 身份和正常 capabilities 运行。
+
 ## 启用开机自启
 
 ```sh

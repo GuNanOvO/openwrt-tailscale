@@ -41,6 +41,20 @@ Add `--netfilter-mode=off` to your `tailscale up` command. For OpenWrt 23+, do *
 | `--accept-routes` | Accept routes advertised by other devices |
 | `--netfilter-mode=off` | Disable netfilter (required for OpenWrt 22.03) |
 
+## Optional procd Group
+
+To match tailscaled's own egress traffic, for example with an nftables `meta skgid` rule for policy-based DNS routing, run it with a dedicated primary group:
+
+```sh
+# Create the group once, or use an existing group
+grep -q '^tsdns:' /etc/group || echo 'tsdns:x:65533:' >> /etc/group
+uci set tailscale.settings.group='tsdns'
+uci commit tailscale
+/etc/init.d/tailscale restart
+```
+
+The group must already exist in `/etc/group`; the init script refuses to start if it does not. The default is the root group. This changes only the primary GID; tailscaled still runs as root with its normal capabilities.
+
 ## Enable Auto-Start
 
 ```sh
