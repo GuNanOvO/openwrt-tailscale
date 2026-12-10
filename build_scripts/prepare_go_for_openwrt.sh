@@ -12,8 +12,8 @@
 # Environment:
 #   GO_OS / GO_ARCH   Host platform of the Go tarball (default: detected)
 #   GO_DL_BASE        Preferred download base URL
-#                     (default: https://golang.google.cn/dl, official China mirror;
-#                     https://go.dev/dl is always tried as fallback)
+#                     (default: https://go.dev/dl; the official China mirror
+#                     https://golang.google.cn/dl is always tried as fallback)
 
 set -euo pipefail
 
@@ -45,11 +45,13 @@ if [ -z "$GO_ARCH" ]; then
   esac
 fi
 
-# golang.google.cn first: official Google mirror, reachable from mainland China
-# without a proxy. go.dev is the international fallback and serves the same files.
+# go.dev first: the canonical international endpoint. golang.google.cn is the
+# official Google mirror reachable from mainland China without a proxy and serves
+# the same files. A short connect timeout keeps a blocked go.dev from stalling
+# the fallback.
 GO_DL_BASES=(
-  "${GO_DL_BASE:-https://golang.google.cn/dl}"
-  "https://go.dev/dl"
+  "${GO_DL_BASE:-https://go.dev/dl}"
+  "https://golang.google.cn/dl"
 )
 
 GO_TARBALL="go${GO_VERSION}.${GO_OS}-${GO_ARCH}.tar.gz"
@@ -67,7 +69,7 @@ if [ ! -f "$ARCHIVE_PATH" ]; then
   for base in "${GO_DL_BASES[@]}"; do
     GO_URL="${base}/${GO_TARBALL}"
     echo "Downloading Go ${GO_VERSION} from ${GO_URL}"
-    if curl -fsSL --retry 3 -o "$ARCHIVE_PATH" "$GO_URL"; then
+    if curl -fsSL --connect-timeout 10 --retry 3 -o "$ARCHIVE_PATH" "$GO_URL"; then
       downloaded="true"
       break
     fi
