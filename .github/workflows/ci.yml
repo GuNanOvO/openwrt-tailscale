@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/bin" actionlint
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Run actionlint
+        run: actionlint -color
+
+  shellcheck:
+    name: Shell lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install shellcheck
+        env:
+          SHELLCHECK_VERSION: 0.12.0
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" \
+            | tar -xJ -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}" >> "$GITHUB_PATH"
+      - name: POSIX shell syntax
+        run: |
+          set -euo pipefail
+          for f in install.sh install_en.sh build_scripts/*.sh package/tailscale/files/tailscale.init; do
+            sh -n "$f"
+          done
+      - name: ShellCheck
+        run: shellcheck -S error install.sh install_en.sh build_scripts/*.sh package/tailscale/files/tailscale.init
+
+  package-metadata:
+    name: Package metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate package Makefile
+        run: |
+          set -euo pipefail
+          f=package/tailscale/Makefile
+          version=$(sed -n 's/^PKG_VERSION:=//p' "$f")
+          release=$(sed -n 's/^PKG_RELEASE:=//p' "$f")
+          hash=$(sed -n 's/^PKG_HASH:=//p' "$f")
+          test -n "$version"
+          printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+          printf '%s' "$release" | grep -Eq '^[0-9]+$'
+          printf '%s' "$hash" | grep -Eq '^[0-9a-f]{64}$'
+          grep -q '^PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)\.tar\.gz$' "$f"
+          grep -q '^PKG_SOURCE_URL:=https://codeload.github.com/tailscale/tailscale/' "$f"
+          echo "OK: $version-r$release"
+
+  docs:
+    name: Docs build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - name: Install dependencies
+        working-directory: docs
+        run: npm ci --no-audit --no-fund
+      - name: Build VitePress
+        working-directory: docs
+        run: npm run build
+
+  smoke:
+    name: Build smoke (x86_64)
+    # Fork PRs have no repository secrets; the build needs the signing keys.
+    if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    uses: ./.github/workflows/build-tailscale.yml
+    with:
+      platforms: '["x86_64"]'
+      publish: false
+      ref: ${{ github.sha }}
+      retention_days: 1
+    secrets: inherit

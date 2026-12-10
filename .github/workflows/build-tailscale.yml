@@ -2,8 +2,43 @@ name: Smaller Tailscale Build Pipeline
 
 on:
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: 'JSON array of platforms (empty = all)'
+        type: string
+        default: ''
+      publish:
+        description: 'Publish the release and feed'
+        type: boolean
+        default: true
+      ref:
+        description: 'Git ref or SHA to build (empty = triggering commit)'
+        type: string
+        default: ''
+      retention_days:
+        description: 'Artifact retention in days'
+        type: number
+        default: 30
   repository_dispatch:
     types: [ build-tailscale ]
+  workflow_call:
+    inputs:
+      platforms:
+        description: 'JSON array of platforms (empty = all)'
+        type: string
+        default: ''
+      publish:
+        description: 'Publish the release and feed'
+        type: boolean
+        default: false
+      ref:
+        description: 'Git ref or SHA to build (empty = triggering commit)'
+        type: string
+        default: ''
+      retention_days:
+        description: 'Artifact retention in days'
+        type: number
+        default: 30
 
 permissions:
   contents: read
@@ -118,43 +153,9 @@ jobs:
     needs: prepare
     strategy:
       matrix:
-        # If you are forking this repo, you must also update the `env` section above
-        # to match your fork, and set the required repository secrets.
-        # Refer to `.github/FORK.md` for the complete setup guide.
-        platform:
-          - 'aarch64_cortex-a53'
-          - 'aarch64_cortex-a72'
-          - 'aarch64_cortex-a76'
-          - 'aarch64_generic'
-          - 'arm_arm1176jzf-s_vfp'
-          - 'arm_arm926ej-s'
-          - 'arm_cortex-a15_neon-vfpv4'
-          - 'arm_cortex-a5_vfpv4'
-          - 'arm_cortex-a7'
-          - 'arm_cortex-a7_neon-vfpv4'
-          - 'arm_cortex-a7_vfpv4'
-          - 'arm_cortex-a8_vfpv3'
-          - 'arm_cortex-a9'
-          - 'arm_cortex-a9_neon'
-          - 'arm_cortex-a9_vfpv3-d16'
-          - 'arm_fa526'
-          - 'arm_xscale'
-          - 'i386_pentium-mmx'
-          - 'i386_pentium4'
-          - 'loongarch64_generic'
-          - 'mips64_mips64r2'
-          - 'mips64_octeonplus'
-          - 'mips64el_mips64r2'
-          - 'mips_24kc'
-          - 'mips_4kec' # 25.12 removed
-          - 'mips_mips32'
-          - 'mipsel_24kc'
-          - 'mipsel_24kc_24kf'
-          - 'mipsel_74kc'
-          - 'mipsel_mips32'
-          - 'riscv64_riscv64'
-          - 'x86_64'
-          - 'riscv64_generic' # 25.12 renamed
+        # Defaults to every platform. Reusable-workflow callers can pass a
+        # JSON array such as '["x86_64"]' for a fast smoke build.
+        platform: ${{ fromJSON(inputs.platforms || '["aarch64_cortex-a53","aarch64_cortex-a72","aarch64_cortex-a76","aarch64_generic","arm_arm1176jzf-s_vfp","arm_arm926ej-s","arm_cortex-a15_neon-vfpv4","arm_cortex-a5_vfpv4","arm_cortex-a7","arm_cortex-a7_neon-vfpv4","arm_cortex-a7_vfpv4","arm_cortex-a8_vfpv3","arm_cortex-a9","arm_cortex-a9_neon","arm_cortex-a9_vfpv3-d16","arm_fa526","arm_xscale","i386_pentium-mmx","i386_pentium4","loongarch64_generic","mips64_mips64r2","mips64_octeonplus","mips64el_mips64r2","mips_24kc","mips_4kec","mips_mips32","mipsel_24kc","mipsel_24kc_24kf","mipsel_74kc","mipsel_mips32","riscv64_riscv64","x86_64","riscv64_generic"]') }}
       fail-fast: true
 
     steps:
@@ -164,7 +165,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v5
         with:
-          ref: main
+          ref: ${{ inputs.ref || github.sha }}
           path: repo
 
       - name: Set Build Version
@@ -331,13 +332,14 @@ jobs:
           name: ${{ matrix.platform }}
           path: ${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: ${{ inputs.retention_days || 30 }}
 
   # Deploy To Feed Barch
 
   deploy:
     name: Deploy Feed
     needs: [build]
+    if: ${{ (github.event_name == 'repository_dispatch' || inputs.publish == true) && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -362,7 +364,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v5
         with:
-          ref: main
+          ref: ${{ inputs.ref || github.sha }}
           path: repo
 
       # BUILD VITEPRESS DOCS
@@ -491,6 +493,7 @@ jobs:
   release:
     name: Create Release
     needs: [build]
+    if: ${{ (github.event_name == 'repository_dispatch' || inputs.publish == true) && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

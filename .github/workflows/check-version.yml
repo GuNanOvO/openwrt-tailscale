@@ -55,7 +55,7 @@ jobs:
       - name: Get GHCR stable version
         id: get_ghcr
         if: ${{ steps.load-method.outputs.method == 'ghcr' }}
-        uses: actions/github-script@v6
+        uses: actions/github-script@v9
         env:
           GHCR_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
         with:
@@ -105,7 +105,7 @@ jobs:
 
       - name: Get latest stable release from GitHub Releases
         id: get_tag_release
-        uses: actions/github-script@v6
+        uses: actions/github-script@v9
         with:
           script: |
             const parse = v => v.slice(1).split('.').map(Number);
@@ -130,7 +130,7 @@ jobs:
 
       - name: Get latest release tag from openwrt-tailscale
         id: get_small
-        uses: actions/github-script@v6
+        uses: actions/github-script@v9
         with:
           script: |
             try {
