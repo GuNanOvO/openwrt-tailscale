@@ -10,7 +10,7 @@ on:
       publish:
         description: 'Publish the release and feed'
         type: boolean
-        default: true
+        default: false
       ref:
         description: 'Git ref or SHA to build (empty = triggering commit)'
         type: string
@@ -21,24 +21,6 @@ on:
         default: 30
   repository_dispatch:
     types: [ build-tailscale ]
-  workflow_call:
-    inputs:
-      platforms:
-        description: 'JSON array of platforms (empty = all)'
-        type: string
-        default: ''
-      publish:
-        description: 'Publish the release and feed'
-        type: boolean
-        default: false
-      ref:
-        description: 'Git ref or SHA to build (empty = triggering commit)'
-        type: string
-        default: ''
-      retention_days:
-        description: 'Artifact retention in days'
-        type: number
-        default: 30
 
 permissions:
   contents: read
@@ -58,289 +40,26 @@ env:
   SKIP_TARGETS_25: "mips_4kec riscv64_riscv64" # skip for 25.12, removed: mips_4kec; renamed: riscv64_riscv64 -> riscv64_generic
 
 jobs:
-  prepare:
-    name: Prepare UPX and Go
-    runs-on: ubuntu-latest
-    outputs:
-      upx_ver: ${{ steps.check_upx.outputs.upx_ver }}
-      go_version: ${{ steps.check_go.outputs.go_version }}
-    steps:
-      # ----------------- UPX -----------------
-      - name: Check Latest UPX Version
-        id: check_upx
-        run: |
-          UPX_TAG=$(curl -s https://api.github.com/repos/upx/upx/releases/latest \
-            | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-          echo "UPX_TAG=$UPX_TAG" >> "$GITHUB_ENV"
-
-          UPX_VER="${UPX_TAG#v}"
-          echo "Detected UPX Version: $UPX_VER"
-
-          echo "upx_ver=$UPX_VER" >> "$GITHUB_OUTPUT"
-          echo "UPX_VER=$UPX_VER" >> "$GITHUB_ENV"
-
-      - name: Restore UPX Cache
-        id: cache_upx
-        uses: actions/cache@v5
-        with:
-          path: upx
-          key: upx-linux-amd64-${{ steps.check_upx.outputs.upx_ver }}
-
-      - name: Prepare UPX
-        if: steps.cache_upx.outputs.cache-hit != 'true'
-        run: |
-          UPX_URL="https://github.com/upx/upx/releases/download/$UPX_TAG/upx-${UPX_VER}-amd64_linux.tar.xz"
-          echo "Downloading UPX from: $UPX_URL"
-          mkdir -p upx
-          curl -L -o upx.tar.xz "$UPX_URL"
-          tar -xf upx.tar.xz -C upx --strip-components=1
-          chmod +x upx/upx
-          rm -f upx.tar.xz
-
-      - name: Save UPX Cache
-        if: steps.cache_upx.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: upx
-          key: upx-linux-amd64-${{ steps.check_upx.outputs.upx_ver }}
-
-      # ----------------- Go -----------------
-      - name: Check Latest Go Version
-        id: check_go
-        run: |
-          GO_TAG=$(curl -s https://go.dev/VERSION?m=text | head -1)
-          echo "GO_TAG=$GO_TAG" >> "$GITHUB_ENV"
-
-          GO_VER="${GO_TAG#go}"
-          echo "Detected Go Version: $GO_VER"
-
-          echo "go_version=$GO_VER" >> "$GITHUB_OUTPUT"
-          echo "GO_VERSION=$GO_VER" >> "$GITHUB_ENV"
-
-      - name: Restore Go Cache
-        id: cache_go
-        uses: actions/cache@v5
-        with:
-          path: go
-          key: go-linux-amd64-${{ steps.check_go.outputs.go_version }}
-
-      - name: Prepare Go
-        if: steps.cache_go.outputs.cache-hit != 'true'
-        run: |
-          GO_OS=linux
-          GO_ARCH=amd64
-          GO_URL="https://go.dev/dl/$GO_TAG.$GO_OS-$GO_ARCH.tar.gz"
-          echo "Downloading Go from: $GO_URL"
-          mkdir -p go
-          curl -L -o go.tar.gz "$GO_URL"
-          tar -C go -xzf go.tar.gz --strip-components=1
-          rm -f go.tar.gz
-
-      - name: Save Go Cache
-        if: steps.cache_go.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: go
-          key: go-linux-amd64-${{ steps.check_go.outputs.go_version }}
-
   build:
-    name: Build for ${{ matrix.platform }}
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.get_build_version.outputs.version }}
-      release: ${{ steps.get_build_version.outputs.release }}
-      date: ${{ steps.get_build_date.outputs.date }}
-    needs: prepare
-    strategy:
-      matrix:
-        # Defaults to every platform. Reusable-workflow callers can pass a
-        # JSON array such as '["x86_64"]' for a fast smoke build.
-        platform: ${{ fromJSON(inputs.platforms || '["aarch64_cortex-a53","aarch64_cortex-a72","aarch64_cortex-a76","aarch64_generic","arm_arm1176jzf-s_vfp","arm_arm926ej-s","arm_cortex-a15_neon-vfpv4","arm_cortex-a5_vfpv4","arm_cortex-a7","arm_cortex-a7_neon-vfpv4","arm_cortex-a7_vfpv4","arm_cortex-a8_vfpv3","arm_cortex-a9","arm_cortex-a9_neon","arm_cortex-a9_vfpv3-d16","arm_fa526","arm_xscale","i386_pentium-mmx","i386_pentium4","loongarch64_generic","mips64_mips64r2","mips64_octeonplus","mips64el_mips64r2","mips_24kc","mips_4kec","mips_mips32","mipsel_24kc","mipsel_24kc_24kf","mipsel_74kc","mipsel_mips32","riscv64_riscv64","x86_64","riscv64_generic"]') }}
-      fail-fast: true
-
-    steps:
-
-      # PREPARE TOOLS
-
-      - name: Checkout Repository
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-          path: repo
-
-      - name: Set Build Version
-        id: get_build_version
-        run: |
-          VERSION=$(sed -n 's/^PKG_VERSION:=\(.*\)/\1/p' repo/package/tailscale/Makefile | tr -d '[:space:]')
-          RELEASE=$(sed -n 's/^PKG_RELEASE:=\(.*\)/\1/p' repo/package/tailscale/Makefile | tr -d '[:space:]')
-
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "release=$RELEASE" >> $GITHUB_OUTPUT
-
-          echo "Parsed version: $VERSION (release r$RELEASE)"
-
-          echo "Directories prepared:"
-          ls -la
-
-      - name: Set Build Timestamp
-        id: get_build_date
-        run: |
-          echo "date=$(date -u +'%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_OUTPUT
-
-      - name: Prepare Build Scripts, Package Files, and Keys
-        env:
-          USIGN_SECRET_KEY_B64: ${{ secrets.USIGN_SECRET_KEY_B64 }}
-          RSA_SECRET_KEY_B64: ${{ secrets.RSA_SECRET_KEY_B64 }}
-        run: |
-          mkdir build_scripts
-          cp repo/build_scripts/*.sh build_scripts/
-
-          mkdir tailscale
-          cp -r repo/package/tailscale/. tailscale/
-
-          mkdir keys
-          echo "$USIGN_SECRET_KEY_B64" | base64 -d > keys/key-build.sec
-          echo "$RSA_SECRET_KEY_B64" | base64 -d > keys/key-build.rsa
-
-      - name: Restore UPX Cache
-        uses: actions/cache@v5
-        id: cache-upx
-        with:
-          path: upx
-          key: upx-linux-amd64-${{ needs.prepare.outputs.upx_ver }}
-
-      - name: Restore Go Cache
-        uses: actions/cache@v5
-        id: cache-go
-        with:
-          path: go
-          key: go-linux-amd64-${{ needs.prepare.outputs.go_version }}
-
-      - name: Pull OpenWRT 24.10 SDK Docker Image
-        run: |
-          if echo "${{ env.SKIP_TARGETS_24 }}" | grep -qw "${{ matrix.platform }}"; then
-            echo "Skipping pull of OpenWRT 24.10 SDK for ${{ matrix.platform }} due to unspported target."
-          else
-            docker pull ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_IPK_SDK }}
-          fi
-
-      - name: Pull OpenWRT 25.12 SDK Docker Image
-        run: |
-          if echo "${{ env.SKIP_TARGETS_25 }}" | grep -qw "${{ matrix.platform }}"; then
-            echo "Skipping pull of OpenWRT 25.12 SDK for ${{ matrix.platform }} due to unsupported target."
-          else
-            docker pull ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_APK_SDK }}
-          fi
-
-      # BUILD PACKAGES
-
-      - name: Prepare Directories and Permissions
-        run: |
-          mkdir -p bin
-          mkdir -p "${{ env.ARTIFACT_DIR }}"
-          chmod -R 777 bin || true
-          echo "Directories prepared with permissions:"
-          ls -la
-
-      - name: Build with OpenWRT 24.10 SDK Docker
-        run: |
-          if echo "${{ env.SKIP_TARGETS_24 }}" | grep -qw "${{ matrix.platform }}"; then
-            echo "Skipping build with OpenWRT 24.10 SDK for ${{ matrix.platform }} due to unspported target."
-          else
-            docker run --rm \
-              -v "$(pwd)/bin:/builder/bin:z" \
-              -v "$(pwd)/build_scripts:/builder/build_scripts:ro,z" \
-              -v "$(pwd)/tailscale:/builder/tailscale:ro,z" \
-              -v "$(pwd)/keys:/builder/keys:ro,z" \
-              -v "$(pwd)/upx:/builder/upx:ro,z" \
-              -v "$(pwd)/go:/builder/go:ro,z" \
-              -e TERM=xterm \
-              -e FORCE=1 \
-              ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_IPK_SDK }} \
-              bash /builder/build_scripts/build_ipk.sh "${{ steps.get_build_version.outputs.version }}" "${{ matrix.platform }}"
-          fi
-
-      - name: Build with OpenWRT 25.12 SDK Docker
-        run: |
-          if echo "${{ env.SKIP_TARGETS_25 }}" | grep -qw "${{ matrix.platform }}"; then
-            echo "Skipping build with OpenWRT 25.12 SDK for ${{ matrix.platform }} due to unsupported target."
-          else
-            docker run --rm \
-              -v "$(pwd)/bin:/builder/bin:z" \
-              -v "$(pwd)/build_scripts:/builder/build_scripts:ro,z" \
-              -v "$(pwd)/tailscale:/builder/tailscale:ro,z" \
-              -v "$(pwd)/keys:/builder/keys:ro,z" \
-              -v "$(pwd)/upx:/builder/upx:ro,z" \
-              -v "$(pwd)/go:/builder/go:ro,z" \
-              -e TERM=xterm \
-              -e FORCE=1 \
-              ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_APK_SDK }} \
-              bash /builder/build_scripts/build_apk.sh "${{ steps.get_build_version.outputs.version }}" "${{ matrix.platform }}"
-          fi
-
-      - name: Clean Up Build Scripts and Keys
-        run: |
-          rm -rf build_scripts
-          rm -rf tailscale
-          rm -rf keys
-
-      # UPLOAD ARTIFACTS
-
-      - name: Collect Build Artifacts
-        env:
-          artifacts: "Packages Packages.gz Packages.sig packages.adb tailscaled tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.ipk tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.apk"
-        run: |
-          mkdir -p "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}"
-
-          for pattern in $artifacts; do
-            if [ -f "bin/packages/${{ matrix.platform }}/base/$pattern" ]; then
-              echo "Collecting artifact: $pattern"
-              cp -v bin/packages/${{ matrix.platform }}/base/$pattern "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/" 2>/dev/null || true
-            else
-              if echo "${{ env.SKIP_TARGETS_24 }}" | grep -qw "${{ matrix.platform }}"; then
-                echo "Collecting failed: Artifact not found $pattern (platform skipped)"
-              elif echo "${{ env.SKIP_TARGETS_25 }}" | grep -qw "${{ matrix.platform }}"; then
-                echo "Collecting failed: Artifact not found $pattern (platform skipped)"
-              else
-                echo "Collecting failed: Artifact not found $pattern"
-              fi
-            fi
-          done
-
-          du -b "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}"/tailscaled | cut -f1 > "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/bin.size"
-
-          echo "${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}" > "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/version"
-
-          if [ -f "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.ipk" ]; then
-            sha256sum "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.ipk" | awk '{print $1}' > "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/ipk.sha256"
-          fi
-          if [ -f "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.apk" ]; then
-            sha256sum "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.apk" | awk '{print $1}' > "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/apk.sha256"
-          fi
-
-          sha256sum "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscaled" | awk '{print $1}' > "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/bin.sha256"
-
-          cp "repo/package/tailscale/files/tailscale.conf" "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscale.conf"
-          cp "repo/package/tailscale/files/tailscale.init" "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscale.init"
-
-          echo "Artifact collection attempted for platform: ${{ matrix.platform }}. Contents of artifact directory:"
-          ls -la "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/"
-
-      - name: Upload Artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.platform }}
-          path: ${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/
-          if-no-files-found: error
-          retention-days: ${{ inputs.retention_days || 30 }}
+    name: Build packages
+    uses: ./.github/workflows/_build.yml
+    with:
+      platforms: ${{ inputs.platforms || '' }}
+      ref: ${{ inputs.ref || github.sha }}
+      retention_days: ${{ inputs.retention_days || 30 }}
+      sign: true
+    secrets:
+      USIGN_SECRET_KEY_B64: ${{ secrets.USIGN_SECRET_KEY_B64 }}
+      RSA_SECRET_KEY_B64: ${{ secrets.RSA_SECRET_KEY_B64 }}
 
   # Deploy To Feed Barch
 
   deploy:
     name: Deploy Feed
     needs: [build]
-    if: ${{ (github.event_name == 'repository_dispatch' || inputs.publish == true) && github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'repository_dispatch' || (inputs.publish == true && inputs.platforms == '' && (inputs.ref == '' || inputs.ref == 'refs/heads/main'))) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     env:
@@ -493,8 +212,9 @@ jobs:
   release:
     name: Create Release
     needs: [build]
-    if: ${{ (github.event_name == 'repository_dispatch' || inputs.publish == true) && github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'repository_dispatch' || (inputs.publish == true && inputs.platforms == '' && (inputs.ref == '' || inputs.ref == 'refs/heads/main'))) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     env:

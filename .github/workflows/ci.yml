@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   actionlint:
@@ -46,11 +46,14 @@ jobs:
           curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" \
             | tar -xJ -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}" >> "$GITHUB_PATH"
-      - name: POSIX shell syntax
+      - name: Shell syntax
         run: |
           set -euo pipefail
-          for f in install.sh install_en.sh build_scripts/*.sh package/tailscale/files/tailscale.init; do
+          for f in install.sh install_en.sh package/tailscale/files/tailscale.init; do
             sh -n "$f"
+          done
+          for f in build_scripts/*.sh; do
+            bash -n "$f"
           done
       - name: ShellCheck
         run: shellcheck -S error install.sh install_en.sh build_scripts/*.sh package/tailscale/files/tailscale.init
@@ -96,12 +99,9 @@ jobs:
 
   smoke:
     name: Build smoke (x86_64)
-    # Fork PRs have no repository secrets; the build needs the signing keys.
-    if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-    uses: ./.github/workflows/build-tailscale.yml
+    uses: ./.github/workflows/_build.yml
     with:
       platforms: '["x86_64"]'
-      publish: false
       ref: ${{ github.sha }}
       retention_days: 1
-    secrets: inherit
+      sign: false
