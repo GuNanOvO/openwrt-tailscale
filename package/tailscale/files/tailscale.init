@@ -65,6 +65,13 @@ start_service() {
 }
 
 # Clean up after procd has stopped the daemon, not while it is still running.
+# procd only sends SIGTERM and returns; restart would otherwise start a new
+# instance while the old one can still hold the socket and tailscale0.
 service_stopped() {
+  local i=0
+  while pidof tailscaled >/dev/null && [ "$i" -lt 5 ]; do
+    sleep 1
+    i=$((i + 1))
+  done
   /usr/sbin/tailscaled --cleanup
 }
