@@ -1,0 +1,1253 @@
+{
+  "buildDate": "2026-12-12 02:30:26 UTC",
+  "version": "1.106.5",
+  "architectures": {
+    "aarch64_cortex-a53": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "593.0B",
+          "sha256": "7bff22099a65cb446f45a09a103308fc0484830060645ada166b1f8e85d09735"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "423.0B",
+          "sha256": "be7001f2458118ecca9affeb63c43675b052d5d97c6f66bfa82fbe4421e87e6a"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "4c018a9d987154fedb233554b80081768ac78b2d1d1552ac102e7e7710fced1d"
+        },
+        {
+          "name": "packages.adb",
+          "size": "792.0B",
+          "sha256": "8aec860b39d4d3ad024f4ca304e3fcf46f9b9799e461b11f9a65f8bef2ec99ef"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "f1eeea9efc22598fbea15a21f3fb92e89452fa6789a1a6a305c2a83ddf535575"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "a6ed5a51cd5f937c2c35951a59a626772ba3a9c212d416937ed8411fcaa2a03f"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "77de4788498ae0178e18d97ef4b88f8b846abecbdec5b3cf83505a29cd9be769"
+        }
+      ]
+    },
+    "aarch64_cortex-a72": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "593.0B",
+          "sha256": "992e4d87e1d20cb77e702a9240c35b9b47892331961373050a7872d875c6354d"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "423.0B",
+          "sha256": "2be5d1df69632f767b687e8116838a046876ff892790635d465c4a40c11b9072"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "a0fdb5702d9edb1a6e3ef62e30d81d389db8791904bc2812f6643e8db56c14b7"
+        },
+        {
+          "name": "packages.adb",
+          "size": "796.0B",
+          "sha256": "377ad2bcd93adc8efc83bf345b4dc47819077743b55d114ac7fa5f4dc6b6e222"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "51a604be49b98d8e2bc69428af92660bf888b88eef0d074a666ae6897bc31c15"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "5c8c4433eb568b3e568e2e7e9a25b07150205cff2366ba12e6d4e5eef03624a7"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "b01f27e9358fe9f4dcbde00f37c6abc928f6bf199e8b4308eb253964191e20f8"
+        }
+      ]
+    },
+    "aarch64_cortex-a76": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "593.0B",
+          "sha256": "b178fcd4891bb34ff846923babb3b24c270818076947718cb1bb4e2e6c565967"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "424.0B",
+          "sha256": "df404dbccfe9a84648f08a496bee3564f88109c79a6efcc8a98f25bc108cae3f"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "1d6608aa67697c41e361fca6ac27e2037f4eb521672e0d06bc37b3ef7cd9a5d4"
+        },
+        {
+          "name": "packages.adb",
+          "size": "793.0B",
+          "sha256": "50e5c2328f5b2f239877377648726153a1258efb48a4a8f1bbea27938963112d"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "9c976eca849291b3a181c930791a0406f251cf29aca5c97632cbc2cbe86c1fde"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "b72977adab867ffa1cb276a8f5ff18ee95d4effad02f9eb52f11324740ba6705"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.5M",
+          "sha256": "97e3708c2b8434f1c2d799a4c47f62080053cec128c9f740a38b946751c0259c"
+        }
+      ]
+    },
+    "aarch64_generic": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "590.0B",
+          "sha256": "a4c5b5583b26736442cf080cfb22fad4232dacf545951e8664906e53e168267e"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "420.0B",
+          "sha256": "b24a7dd83d2cb1358d2dc9bef0858b7817e8d726e0387cec4b99e3d4fc744e01"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "91318468af1bf8d7b62033a44a782fae20e4cf22f72d67cf8f5a8048cc5625f4"
+        },
+        {
+          "name": "packages.adb",
+          "size": "796.0B",
+          "sha256": "7e9099038692f2c4c817bb65a629b1a5bb795c9d2e47e5bf7621db37474dd0be"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "db23257638bf5e7e6beabcf5fdfd9799ca1e380e653dcea210fb49934ee0be90"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "4ffc29128303121c08a1828a457f932267d5ee7607e298e7ec070a7f542659b1"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "c3f818779c7fd93678f2260597396d85a867eb69d3d3235e64065361b735d6c4"
+        }
+      ]
+    },
+    "arm_arm1176jzf-s_vfp": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "595.0B",
+          "sha256": "35f198061ceda3467ed228335560c54a2b76ddae1d42edd717c20ca1885dbef5"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "427.0B",
+          "sha256": "802013a282e6dcc33545adc5f3162ecd92adc536831992922193969eac1f71a1"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "8600508339637f46bc1ece60f2a4b0e85f82d8c88c376adb37ecbecbbe98c0a4"
+        },
+        {
+          "name": "packages.adb",
+          "size": "798.0B",
+          "sha256": "499859fe8262aa35bc5cf3b213396e686863e3aede38c02b14365ef0fc3ea9bf"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "c75aaa2afd4736df6c0b8e44c9332888492b818bf447395cf9be4b371a67fc98"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "e15bd869e19c5c3a59eaf25df7851578d3b0b54d749da6dd261d19a97de3fffe"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "900613020e2b729fa4d75366a6eeee9582da7bb41a1a94d7135a2bb7d1b4a964"
+        }
+      ]
+    },
+    "arm_arm926ej-s": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "589.0B",
+          "sha256": "227a9a7ed69b4429b6d5be8a83214c18665445fe16e68316f53e31be122b1f46"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "420.0B",
+          "sha256": "8cdea229a4783156e90657d2bf3d3f9adb98ae1cb80bfc8a0e4e894563dcd65c"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "d904e0c938b3b865ef40c528d4eef9e70c708947e46984ef2ba45a074a457666"
+        },
+        {
+          "name": "packages.adb",
+          "size": "792.0B",
+          "sha256": "da5a38bab3f163a1142954d656667c1edd53033c9f8803c7e30fcc2605497e73"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "a2ab9298aa3a5e5db14cf5334c8a33be7cad3f0bd9c0b3177e598f9169a1ea75"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "1b352a069514bfdbf856d0285fec7ebf42b05e90de4a6eee8f14358cc9e82af6"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "f96bf18494d66bac2b3622598156b9f8dd01c829807b3d1ae333da6196f7928e"
+        }
+      ]
+    },
+    "arm_cortex-a15_neon-vfpv4": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "600.0B",
+          "sha256": "f3307834fd30d41eb2934b7ea33e35018051c4ccb8501c3e5ec4c626a08933de"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "430.0B",
+          "sha256": "24132c3b3c95e809c13692fc688b67349c0bbc67e48ebc3138a8aa4811f65724"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "abe4a47e33f73301149e55c0342a006f9e4f5b6638f5b2e4da24648a447c117d"
+        },
+        {
+          "name": "packages.adb",
+          "size": "809.0B",
+          "sha256": "daec14efee3ec6adaa1bb49097e9afd7877f6d0ea9c3ac0301a21ac00704da91"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "94f62cc41767c7b8aaf812bc04be4dfd151869c3e92891d1ab74b8793bf9641f"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "f65ae8578a4e6a2f0fec3b135d138c0d7227ef1d76fbb89f062a0b806704b893"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "98d8c512eec0787e3aed39a594bb1b09229b78bb56be9da2da88a5c107a0b7f7"
+        }
+      ]
+    },
+    "arm_cortex-a5_vfpv4": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "594.0B",
+          "sha256": "68fedf0d2999387c8a6c3b6dbf4e1c3bb12b710210c6406fc98ce31230c50f46"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "426.0B",
+          "sha256": "158c1fabd71ef770e86620ef26520c80154bc0a8c57982b2d5aa0b6f919c3708"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "25321d5c2c7801c48c59f3dbc1367afcca5741793b37e2cb91767216874b4a36"
+        },
+        {
+          "name": "packages.adb",
+          "size": "798.0B",
+          "sha256": "fcc41947a2abddeaa36532413d3a0e76f73c1422e3a894ec7081060eb3d77cbe"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "e669414291ed180d87304d40e87cfd79df437961af06408675ad900e8216d6f7"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "65fe3dd89be2f713d6cf25d65baec6789e1a68f9e84df57009612d539fcaaad8"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "76fafe0713ff7629804b1069a929efe5fc86043d1a7d3ade11efe6d0e7deb68b"
+        }
+      ]
+    },
+    "arm_cortex-a7": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "588.0B",
+          "sha256": "149a18611b01b65d46a46e93d30a7060b128e762e6f38f6ef05fd8db289117f2"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "421.0B",
+          "sha256": "65c666f2100626bc9c010cdfbd7336554984efb41d2adaa1c90fe2a26e0ba007"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "485a7cf26501e50f24dca8a9fb28371b1f12849c6d76c1b896fc1df8f5645cb7"
+        },
+        {
+          "name": "packages.adb",
+          "size": "790.0B",
+          "sha256": "b5632cde95742589e98464264073d62ba4b159d571a9ac361b907d572ee9acfa"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "3714b8c6a85e9eeb9658a4e4e553210e9f336ada9e8289119e9c321d15417767"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "17e5f4b8090fee9374d4870112a052d99b992ff1499123b62ec4b3d41478e7f2"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "ae6ac33371b6e22ceaa6c1b57a493578dd1ab0311b5da59889c8eba1a9c21c67"
+        }
+      ]
+    },
+    "arm_cortex-a7_neon-vfpv4": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "599.0B",
+          "sha256": "1fea5f8a277e90bbedcc39ab9d5a80006a9ed63426e75e0dd36be18f43ab20ce"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "428.0B",
+          "sha256": "55b284a705db4fc52a2da54b2bb79f7aa7f62b0a965732fa10b6aa6d1c540a34"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "9dca419dc62608d5c22576231d0eaca0ac4713e0cefd1606a12812b804fc4ee8"
+        },
+        {
+          "name": "packages.adb",
+          "size": "810.0B",
+          "sha256": "4b15397eb27598b7699ad05d468ae11badc5f230333c1cb973cfe9a79b75dafe"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "6ef42be532766e84db8e0d4454c2582ad0c5169ebd7b9e2a6ccd20ca510b354d"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "c958d7cc789159b1a42282b9cc34476c30bcce3eb232efe17eb838cf431b4e32"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "3b870f4cee1a2690883c08d2acb28813260caaa5d8692d660e91ce8871e61eed"
+        }
+      ]
+    },
+    "arm_cortex-a7_vfpv4": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "594.0B",
+          "sha256": "7c8a61062668cc37498f1787317d9dfcc2acbd418502d0cba0ff62124f992401"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "426.0B",
+          "sha256": "193b750278ab624f05ff4b1b035d7e6b411140133063d422f4bb33c14dd1c30f"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "f18dadca7ad1212861a66462c8c0a218c26bd5a363113317f7fc154ff4385f94"
+        },
+        {
+          "name": "packages.adb",
+          "size": "796.0B",
+          "sha256": "0e5be13524ff6f5d18817875bb1c94c906c1da30324529b069a25e692559dff6"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "1fd4910cfd8d3b7c86d72dcb15c9610906262850382ace3813a34be3704e7b4f"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "2c13bf64efedd855aa83af4c4cfa8e7c8656d5ae3274600aaa00ed9d2a8d8015"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "2d162744c33b5aed17d8ef2245807f6a92855f841b75ba6434354ec3a36e893e"
+        }
+      ]
+    },
+    "arm_cortex-a8_vfpv3": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "594.0B",
+          "sha256": "7b3213380f710c539ce81e6f3f36e958a44427072cc07fb4ace0b9f93e418cef"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "426.0B",
+          "sha256": "cc0c5eaef0a8c951f8a4173f4a85125cc11aa46fe8f917cf25090b35a6a4cba6"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "2dbf7cbd44243e0ebe817f1dfc805a08631c67b73a1c8ee4fdc9cdca7b4b4d11"
+        },
+        {
+          "name": "packages.adb",
+          "size": "799.0B",
+          "sha256": "1f67f499c988f09a11ce83110a08b081bc2623ab8f80a642c249d17e865e3bf9"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "9f8cb323f6b539b88b61afdf5c2e9f93ee85f883ff8fc203f58d65ce8d29098d"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "567c5e48c7cca156a1e6abf1d4de7a940f299aa556e5348742eaca584046764f"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "cb40d7be9519a55670b5fb087352f0ae87f65d3d5d9256011289eae456c52294"
+        }
+      ]
+    },
+    "arm_cortex-a9": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "588.0B",
+          "sha256": "1582b5708d677e0c4d7ba6ec6d4ba64160af134d596bd320aaab41325261f2f6"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "422.0B",
+          "sha256": "76e191bd56c0c5b864f67a89e212ded03c03c93913e542d411c3e3730684fe5c"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "990bc5fc8fd71db7343b2497d5606a3c9a1254ecec474198d36a94e5a9216276"
+        },
+        {
+          "name": "packages.adb",
+          "size": "793.0B",
+          "sha256": "5079f305663ea91de581b1b9a022459783b9f1aaa786c31de6a25636e8a885ce"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "0631d31c951a0dc84ee4eda9e65166c21352f91cc4ec480c0e8f6a49b9b61b31"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "20c6b235557548cb60d87989de520d9faa87d2f8e66a1f8443ff256994601db6"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "e9218d3bb95fb2ab7fae6a07d6dad2f213476182b8e7978d7dc574017c8f7c90"
+        }
+      ]
+    },
+    "arm_cortex-a9_neon": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "593.0B",
+          "sha256": "3572a41df878e75edc13d51dc431336cb08949629fda50ebf6611ca6a902c8d4"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "425.0B",
+          "sha256": "6e015a22a59f521cc42670a4f5db61852890c6c736e7ed6da7b005785638c943"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "2208e08032b3de03d148164c72898d544bd0d3c1d635a114a87c4abc69af3265"
+        },
+        {
+          "name": "packages.adb",
+          "size": "799.0B",
+          "sha256": "93208b98472aed54c0e6d08b0048bfc63de37e231dcb843398741044ce1b305e"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "89f49a8e8c27d9cb141824504b5c816af33a110df6341accde43ca2d2f2933c5"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "2cda4c6858933fead04b39c9e4c4374e75c967160edc7aea99e660878ca1958f"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "2e40e04beb104f31f5e553d1c9d9620102d772871f19cd93e72a9430f5d8b1f1"
+        }
+      ]
+    },
+    "arm_cortex-a9_vfpv3-d16": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "598.0B",
+          "sha256": "a2af9aeb2b00843c30134e845cdd733615899060a830d71c1d8f364d69aba58e"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "429.0B",
+          "sha256": "330b57727b9a4193a4d8f49fc9a0df5dd21da204b138f045a0020d6d725b05eb"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "68daa5d32ca2fc51321c46cf7968b2bb173ad344e42cd18b9f9cc725eb0fdc01"
+        },
+        {
+          "name": "packages.adb",
+          "size": "799.0B",
+          "sha256": "1a7a2855554c90a4e688fd3ab1a2ac11701d8e4a852191e089acd04f77ccb848"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "db4f155848943931fa99ffaf6adf682ce70829a9ba11e1405b3e8d4cc38b15b4"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "d7a134717621d15b3b6b2f53bb749a2c656c6fbf685d57a3cb16f87f1d156280"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "4756e7d0075ec5c40507887cbabfc7da977757d5e86362f63713efa9dfa016ba"
+        }
+      ]
+    },
+    "arm_fa526": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "584.0B",
+          "sha256": "c3aa5887637ed9c92809fbc68db1564873ec242abfbe609d54e70e0800dde33b"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "418.0B",
+          "sha256": "8533840d4e13448f3fd393ea87efc19ac6ffb8d5d55394c11128c3a6458c8028"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "f2f07c0ef98f209a01c49e5b76a495674b3bc7413387a6d4fae921a800fce88f"
+        },
+        {
+          "name": "packages.adb",
+          "size": "789.0B",
+          "sha256": "9180b85385a70b8cb5ee0741ec1cbb131d3a8a71964f181fdc81c35be399c0cc"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "ad07baaca6001370018df1cc0cc9ae116031a94c214f3431e58e498c9036f5c7"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "0c6387d772b5c01c5b2538c0d5fd712dd7ccd803a64998d6f53d650f526308c5"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "b25221606fb9c7f379488f71655af7af1a65fae1bdec20aae362955f3fcd9b9f"
+        }
+      ]
+    },
+    "arm_xscale": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "585.0B",
+          "sha256": "9b142316761070cc6fb8c6e5a58262134c7a77458ca80c3f9718f460d768ac9b"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "416.0B",
+          "sha256": "e8b8937497e33be89545b25e89c809e6d15ca5470ba440d59b9115daee63eb0d"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "5033b4cfc3620e1c0ae4ae39b2f01061f46140b51c59cc12505794dd0671dbef"
+        },
+        {
+          "name": "packages.adb",
+          "size": "787.0B",
+          "sha256": "50aa87985134fd78ff3f2adda38d10505df4662259a615a4d0268af3879b4085"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.6M",
+          "sha256": "13803b772fe4ec7bd029fec07863c7bcc0c527c06b9815300de6085994d7b536"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.6M",
+          "sha256": "e03652aadf6fc84c71f7f3aadc246ffa37341c062c0da5dcec6b9ff6aa453bf2"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.6M",
+          "sha256": "be665b9e8ca314d4dcd0fae13c7c5ea6abeae5111fecc175dbd54e94ddb04a23"
+        }
+      ]
+    },
+    "i386_pentium-mmx": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "591.0B",
+          "sha256": "536b03c0f9edb8362c6272c2763b25da285946b10c0078c9ef7a16ebfdc9a6f4"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "424.0B",
+          "sha256": "d5302e8c4b53365ab2ae3f284e74179615146d41adada3a1be5b0d777a1c88c3"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "a10a5e16dd00721f898cfce37ba7a0ac501e9d47dd20502d1efe2935781e9e6e"
+        },
+        {
+          "name": "packages.adb",
+          "size": "796.0B",
+          "sha256": "6004d7a01c75ec91e81a9bc341e29d1fed6698ba7b7be7129523e12696ae1cd9"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "7.5M",
+          "sha256": "ba7aaa23b8f239dea08c39bac1622dd31f4cb58867153778a517e06ceb0635c0"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "7.5M",
+          "sha256": "be288258f61e53b133c3e937c82170f59784e08881e9b9c7a715b250af95afad"
+        },
+        {
+          "name": "tailscaled",
+          "size": "7.5M",
+          "sha256": "62f9998cb8d0e55ce7ab1e96a7bc4cadeb6b67a51d8b6d79b84376623079bd7f"
+        }
+      ]
+    },
+    "i386_pentium4": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "588.0B",
+          "sha256": "3e95b806d1c8e47220291c49ae777d924f8682f84d393f86ac21ae3ab238ac50"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "420.0B",
+          "sha256": "df78998d405a144a72807d5743c08ef35cf843ce3baec93b930099a84783ca35"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "17f6cfb5647944a324e1a7f86e5b1163a94969e38c6a452b093f14f7d5ccdc37"
+        },
+        {
+          "name": "packages.adb",
+          "size": "797.0B",
+          "sha256": "fb2813698181e2e07f0f1a5ae38acd5afa9b774dc1466445a95a965aa9228a25"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "7.5M",
+          "sha256": "973e5b6a75464576e3da80c9cd6ec6095409a70447615359251461d89a690f0c"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "7.5M",
+          "sha256": "e4afda2e9365080b2a78fc6f86ec0aa94b70f48c745a3bfe6c23152ebf3d1ac9"
+        },
+        {
+          "name": "tailscaled",
+          "size": "7.5M",
+          "sha256": "074052372bdf290035e3786ea21e54d672735c31aa33da4d952f30d5381ecb3e"
+        }
+      ]
+    },
+    "loongarch64_generic": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "596.0B",
+          "sha256": "6fff1d8c7f88ea94ecd51182b1d2456a2557443b110d682c6d0dde135eaa67bd"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "426.0B",
+          "sha256": "953488fd9271b17baf9f2f2bd751c43fd3a43267269cc6b53ae1d8defe37fe82"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "c7748c7a06d9e6c1b85f6e83e8310f8d21807c92802744d353894162356b2b84"
+        },
+        {
+          "name": "packages.adb",
+          "size": "797.0B",
+          "sha256": "6c08bd0168bebd35f6baae336402109c85a207a798e3cea97438157ded4bb0b8"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "10.2M",
+          "sha256": "c2a9bcccb0fe148680448008a1ff31a39b14d4b09609e47a1d90ec8e8b66c5a6"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "10.3M",
+          "sha256": "adc23de57821edf12d6c34f4050bc3cd2e1c2180a1da53e16443debef6919253"
+        },
+        {
+          "name": "tailscaled",
+          "size": "27.7M",
+          "sha256": "7aaec784b0d02ed36b79ed8f2e90c42cc2b831e8f4dc8bbf8b2a06b32cac936d"
+        }
+      ]
+    },
+    "mips64_mips64r2": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "592.0B",
+          "sha256": "ff3e870a106b3fea79d8646f309863f3ee8e70d1ca309098878c53dff4b6e873"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "421.0B",
+          "sha256": "0a0ae1c8c65eba88e8044e8ff9aedaff3d1cad917a89ab27ad56ebba5627695d"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "4dcc3f270beabf2b088e0a2c597a24b225da3fc1a6b6c81fcaba080d9a242056"
+        },
+        {
+          "name": "packages.adb",
+          "size": "789.0B",
+          "sha256": "b56dfd23031963b65d06e05394a3b12c829532fdd0d1af94082c773f3162f115"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "9.4M",
+          "sha256": "3d8a29daaef5258c0f69b81d39d834ed39439b8cdde2b476a6460a103bdffc7e"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "9.7M",
+          "sha256": "19a4329fc479b0727b7afaff3f97356c87f5651cc80e3fe779e33c9101f9d2e8"
+        },
+        {
+          "name": "tailscaled",
+          "size": "30.8M",
+          "sha256": "b6ffa5e10aa70fd5aab3bc4b79b913bd044e0e1e9638fbad4a6bdb0fd9b92dbc"
+        }
+      ]
+    },
+    "mips64_octeonplus": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "594.0B",
+          "sha256": "336997222d33ca62dbb18668ae91fe5d56d7bfb77d6896b98e79ab1b4e5c5fb6"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "424.0B",
+          "sha256": "bc14c73d671e33743fd1af52de540b6807b496f052df8819ab8ee649f4345795"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "6a80ba6d231e0e6a38dc31d21c7797d54dbbc5c9fcc1afeb858d45e465607220"
+        },
+        {
+          "name": "packages.adb",
+          "size": "798.0B",
+          "sha256": "9bea33033fef290901f6fdee078e0dcf1216d1255d639bac952f3f8490b8336f"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "9.4M",
+          "sha256": "f8404e88bf358fafabf4b72ad4d26cfe15e958d366a473b341a3224b59d97be2"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "9.7M",
+          "sha256": "23ab08f7aa7aceae5430beba908f4f7b2e216faf06ab9f5ce15e258d36d748cd"
+        },
+        {
+          "name": "tailscaled",
+          "size": "30.8M",
+          "sha256": "aa66cb8c46c1813399f2556ed69ebdb4f871469c50c5661c46896ffcc70ed332"
+        }
+      ]
+    },
+    "mips64el_mips64r2": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "593.0B",
+          "sha256": "fd15e4264c7fae73d635e5423bf2053bc6cb14c93c0a6cbf7feff888c7c9591e"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "423.0B",
+          "sha256": "31f21c7d3601b28bb53774f39f460d770c6ef39b6a9d21ed3798b9f53271c61f"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "9453de9f9b83260751680c855c924681833d308ebf514f38c6fbf1cac7c5f86a"
+        },
+        {
+          "name": "packages.adb",
+          "size": "794.0B",
+          "sha256": "ecea36b047c68526eeaad077ab8e818e1027a1a897346cf10365c34dbd6a285a"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "9.4M",
+          "sha256": "6d231ed70b0f5939eba568c78e72c1bfbab8e4e5595d2180e547cc612aab2528"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "9.5M",
+          "sha256": "e94ce17837e79aa8a170bb2e17ed140239c307afd4076d6ac236caa97c6e6222"
+        },
+        {
+          "name": "tailscaled",
+          "size": "30.8M",
+          "sha256": "b0350906c7a1e999ecdbaaec62bf889ffe41d8c7cd3cac078b8eadad7119f253"
+        }
+      ]
+    },
+    "mips_24kc": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "584.0B",
+          "sha256": "6fd7a9e8e4c23284752c17ef9b93ccc6b1cbc24c637303d20870bb5594979489"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "418.0B",
+          "sha256": "999dffc0f7675fedd107d6cda886d28542fabc1a1ab5e9b5bd733b62919df643"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "437995201fccee1e79a956340a4d5f071f0c96374bf6968a080556bfc23fabef"
+        },
+        {
+          "name": "packages.adb",
+          "size": "793.0B",
+          "sha256": "25b2d8dabf4c52d2c41a716d79a878e541d0ac9dc2a765b9d0e9387f992842ef"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.3M",
+          "sha256": "ff428e2461d77db90d08b32ebe5f99728ef06e8be1311485701eb274fb196f26"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.3M",
+          "sha256": "b0564e127fc53601a6d203328af104c310d687e0f12367bad60ea13ce3888ad1"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.3M",
+          "sha256": "2587329a5770cf48b106993e3c5bd50ae7a4de33a5b0994d76672d506a97ed3b"
+        }
+      ]
+    },
+    "mips_4kec": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "584.0B",
+          "sha256": "7941dd178babf4018d58930f0dc0df73c11eb72f0897d3019fd7f74b1f216be8"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "417.0B",
+          "sha256": "07ccc62f24122f459eeb75d5fe8f21be54e65625758154ca194fc814d142ff10"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "decf36597b251d2ab3c193b7638509490870768c2860982a6369cb56c25e0733"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.3M",
+          "sha256": "d2d34af19788ee28881c923df78c6aff1da6be38643c29457232007b1534abc2"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.3M",
+          "sha256": "213c66fbee3edba0fce4aa5736d014ce25bc092ced6e142c6c8c0b8e1bab824c"
+        }
+      ]
+    },
+    "mips_mips32": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "586.0B",
+          "sha256": "25d0f0ce998c4d3b5126792af3f1bae17fcba62deebda59176f2945701187edf"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "419.0B",
+          "sha256": "5862b427d93c4e97ce604cf2948f4234dd0081a63bd3a6dc6a070f81e57a28d6"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "8aa8a84e4fd9eadab3389c2f53eb555177ce054926d157c26850f7e8c7c4428e"
+        },
+        {
+          "name": "packages.adb",
+          "size": "788.0B",
+          "sha256": "b19701577ec9dd1daa0594c48c4a4a839ddd7aa08eef029609f8da4fbc2302e1"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.3M",
+          "sha256": "3ed234ca3a69d52576df76c9c0ed16409d8514a8b3e02fcb9b13bb68a9b83dd4"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.3M",
+          "sha256": "1b94762da7fc593eb304540a661ef7a717d22070a57a7815ad4feaf85dbacf76"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.3M",
+          "sha256": "89052286eb9d2a8e2b351fd90ea6aa2deeb5cc98014f421e6122de4cc2a46b8a"
+        }
+      ]
+    },
+    "mipsel_24kc": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "586.0B",
+          "sha256": "bdc14bf645cad1ae5dded6fffdf552eb92549a4d77d3ca96570bdfbbba4fbafe"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "419.0B",
+          "sha256": "0325c820ab94dae9efe38f52f94d820b82843077fde5e0ff39100c6131dee636"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "da03dc1f66ef39992805bc7fc4aeea54dc44ffa5953b7b7f44740c259a571e52"
+        },
+        {
+          "name": "packages.adb",
+          "size": "788.0B",
+          "sha256": "4b211a436d77a75e80813fad4adb5748e1d9d4b56dc5bc7f8e726a10e3f71cd3"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.4M",
+          "sha256": "022f3bf8a868f654edda2f73e40190d1dca1152f25c30fdbf38c48687e12ddcc"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.4M",
+          "sha256": "c6a2f38c587ecbdf8930c3d8a610b51b3a658b33dc0075d49b57083b2273c48a"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.4M",
+          "sha256": "de35583d6c17ce2dd6286a057139e52e98a9aa9f6fa95a420051fc5a6122d9b8"
+        }
+      ]
+    },
+    "mipsel_24kc_24kf": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "591.0B",
+          "sha256": "d4543b7e1add2eb300f99ab9ee4f3a4bd02e3639327327398746de906b1c913c"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "419.0B",
+          "sha256": "067c092bedc414917cd9b91c5dd06f6da477761536f299454dfdec666f0dbec9"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "e1fa4769a5ca3bf7905af63078c4af365e93d3fa768da6a9c8392ffcfe6995d3"
+        },
+        {
+          "name": "packages.adb",
+          "size": "796.0B",
+          "sha256": "2874a7590a86b95453529bc537b47032797e1796d2d7c0f9fa5a9b0f060f6c18"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.4M",
+          "sha256": "fe238616f5e32641fa18fa4863c7d2d4a905ff825454512f6b24177562ffbf7c"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.4M",
+          "sha256": "637d779f6e21ccc71743b78fbe2885a8a9d1163b53c8a2c64b4c30c133f8c6e2"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.4M",
+          "sha256": "d2441a3e2d000d8f23cf7741b397f4495450f5328de7bddd8db72eaf8e90f3cf"
+        }
+      ]
+    },
+    "mipsel_74kc": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "586.0B",
+          "sha256": "c071c6cc6a66401993c4266348205b14240bc1c7da904f9df3162bdc6ab569bd"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "417.0B",
+          "sha256": "b6d9242101b5889a4c48c35e1c5dd3545c69a8afc1a078967527297f70067585"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "8dc3564976b26b7bbb7bcdde2f46d3384e0ca53c570e8f717151604c22c79be6"
+        },
+        {
+          "name": "packages.adb",
+          "size": "789.0B",
+          "sha256": "b151441071b34724107f477fc8507a4d7dd37cb17b710d6083c98a29ccd13eb3"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.4M",
+          "sha256": "18c9e911c940bc4a5dacc047c7653b5844c0b663ca48e0566cdf0165d4aaebfa"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.4M",
+          "sha256": "f77ca75dd5916672b1106783785fe7072974ec4aa91ec65e463ca1551042ef76"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.4M",
+          "sha256": "e9a113be7bb95bf3fd557f89819bae201d264acd9b0df9b8a4bd075aea685c7e"
+        }
+      ]
+    },
+    "mipsel_mips32": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "588.0B",
+          "sha256": "e2c8d06b47bed16d680e236e0b60390ba26364fb959bd24b73fd31c7773d7b47"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "418.0B",
+          "sha256": "189a3cbf332f9e2a7f77f1205c30efe7fc3a8fdc6da7f3c88895d0b0d4d5c18f"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "769af60bc60cc1104921e16a00ffcf008a58c3018addea942e2ede7987bdc666"
+        },
+        {
+          "name": "packages.adb",
+          "size": "791.0B",
+          "sha256": "35da08ae8f7befbaac4f7859c858389cbdc9a642994f3dc560461f50365d46bd"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "6.4M",
+          "sha256": "0b2be06387210b7f439974a590726624df0869274090b4b63e9ff0d82a60eaf8"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "6.4M",
+          "sha256": "5a150a996f714e3034d423585dfda87decd86d5bfd755b92f2a44b28722b1dc8"
+        },
+        {
+          "name": "tailscaled",
+          "size": "6.4M",
+          "sha256": "ca01c6b941658e207753fe0f325df568888995252e1275beea5cb43166f92161"
+        }
+      ]
+    },
+    "riscv64_generic": {
+      "files": [
+        {
+          "name": "packages.adb",
+          "size": "788.0B",
+          "sha256": "7eff210a94ba114cf5baf784da1cb20628b9d0474fb1bf85352a40dfcf16ccd7"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "10.2M",
+          "sha256": "4bb12ad6449e563029fd2cf8233c53eaa16a55c6f991bf2fddaa2d093bc1a029"
+        },
+        {
+          "name": "tailscaled",
+          "size": "25.0M",
+          "sha256": "e745a1f303b60f16e6b59d701006e5a65da1241cbfe7e2af462974a6ac4ce476"
+        }
+      ]
+    },
+    "riscv64_riscv64": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "592.0B",
+          "sha256": "dc134e0dd3dc4768ef711b73f9d1a26c756bd07352335182be079472da29b98b"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "422.0B",
+          "sha256": "873f1c0fc55f19327878e0f13256035786f0e80bcccbb72d77a9569145aef458"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "177638dcee10f612e2e62641f455e67b3c4d0f410e8e12db76784f95dbd3feb3"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "10.2M",
+          "sha256": "9963f1d2bd6d7b890d83f35232f3dd8f886a4c8cc1c8ae91d1ea0159470f2d73"
+        },
+        {
+          "name": "tailscaled",
+          "size": "25.0M",
+          "sha256": "0ed26b4907316f1bbd5b391660caffc6582cd2347e61a79eb370d623121bfdff"
+        }
+      ]
+    },
+    "x86_64": {
+      "files": [
+        {
+          "name": "Packages",
+          "size": "581.0B",
+          "sha256": "c20c0f09f372757b4b8c84b5a8b65b8d0cc8b088fc53d27f65786f11517cdc48"
+        },
+        {
+          "name": "Packages.gz",
+          "size": "417.0B",
+          "sha256": "ba42fbea4b716a88f21aa51f880bde7567d43cbd69864219c9d4600726168b23"
+        },
+        {
+          "name": "Packages.sig",
+          "size": "151.0B",
+          "sha256": "a2147cb31ebfe7200de827f1a6d09c98e52944cb81fadcc3b4fcdee84f374ede"
+        },
+        {
+          "name": "packages.adb",
+          "size": "789.0B",
+          "sha256": "9f2af64e79b2045436ad0ca5e60b5108eb09a2e1539998029b1821c0a6db24f9"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.apk",
+          "size": "8.0M",
+          "sha256": "a7f871a5917b4d56d0d5c7a5dc92b083266bcf6926b574f3528c7cc71f5f5c5a"
+        },
+        {
+          "name": "tailscale-1.106.5-r1.ipk",
+          "size": "8.0M",
+          "sha256": "0b3d2d8a0b6045526a45f72b4469b98a9fa572433e1596fe04389f65281b072c"
+        },
+        {
+          "name": "tailscaled",
+          "size": "8.0M",
+          "sha256": "33eb8b9262b7109588f27d5a7d01bb00749b934a91fa9d2465a40d185671986b"
+        }
+      ]
+    }
+  }
+}
