@@ -25,10 +25,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: build-tailscale-${{ github.ref }}
-  cancel-in-progress: false
-
 # If you are forking this repo, update the env values below to match your fork.
 # See `.github/FORK.md` for the full forking guide, including required repository secrets.
 env:
@@ -75,6 +71,9 @@ jobs:
     name: Deploy Feed
     needs: [build, verify]
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'repository_dispatch' || (inputs.publish == true && inputs.platforms == '' && (inputs.ref == '' || inputs.ref == 'refs/heads/main'))) }}
+    concurrency:
+      group: tailscale-publish-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -242,6 +241,9 @@ jobs:
     name: Create Release
     needs: [build, verify]
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'repository_dispatch' || (inputs.publish == true && inputs.platforms == '' && (inputs.ref == '' || inputs.ref == 'refs/heads/main'))) }}
+    concurrency:
+      group: tailscale-publish-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
