@@ -48,8 +48,15 @@ fi
 
 echo "Using $(/builder/go/bin/go version)"
 
-# build tailscale package
-make package/tailscale/compile -j$(nproc) V=s
+# Tailscale's OpenWrt DEPENDS (ca-bundle, kmod-tun) are runtime-only; the SDK
+# staging tree already provides the toolchain. Package the small SDK toolchain
+# once for libc/libgcc metadata, then skip the full dependency graph, which
+# otherwise packages every kernel module.
+echo "Preparing SDK toolchain package..."
+make package/toolchain/compile NO_DEPS=1 -j$(nproc) V=s
+
+echo "Building Tailscale APK package..."
+make package/tailscale/compile NO_DEPS=1 -j$(nproc) V=s
 
 # check package build result (match any -rN, PKG_RELEASE may change)
 SDK_APK=$(ls /builder/bin/packages/${TARGET_ARCH}/base/tailscale-${PKG_VERSION}-r*.apk 2>/dev/null | head -n1)
