@@ -92,7 +92,10 @@ note "checking UPX binary runs"
 mkdir -p "$tmp/run"
 cp "$artifact_dir/tailscaled" "$tmp/run/tailscale"
 chmod +x "$tmp/run/tailscale"
-output="$(docker run --rm -v "$tmp/run/tailscale:/tailscale:ro" alpine:3.22 sh -c 'apk add --no-cache libgcc >/dev/null && /tailscale version')"
+# Use the matching OpenWrt rootfs so libgcc is already present; installing it
+# from the Alpine CDN makes this check depend on an unrelated network fetch.
+rootfs_image="${OPENWRT_ROOTFS_IMAGE:-ghcr.io/openwrt/rootfs:${arch}-openwrt-${sdk_version%.*}}"
+output="$(docker run --rm -v "$tmp/run/tailscale:/tailscale:ro" "$rootfs_image" /tailscale version)"
 echo "$output"
 base_version="${version%%-*}"
 echo "$output" | grep -q "$base_version" || fail "binary version mismatch: $base_version"
