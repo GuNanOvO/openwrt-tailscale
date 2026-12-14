@@ -13,8 +13,8 @@ on:
         default: ''
       retention_days:
         description: 'Artifact retention in days'
-        type: number
-        default: 30
+        type: string
+        default: '30'
       sign:
         description: 'Sign package indexes with the production keys'
         type: boolean
@@ -380,5 +380,5 @@ jobs:
           name: ${{ matrix.platform }}
           path: ${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/
           if-no-files-found: error
-          retention-days: ${{ inputs.retention_days || 30 }}
+          retention-days: ${{ inputs.retention_days || '30' }}
 

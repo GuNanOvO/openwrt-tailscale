@@ -17,17 +17,13 @@ on:
         default: ''
       retention_days:
         description: 'Artifact retention in days'
-        type: number
-        default: 30
+        type: string
+        default: '30'
   repository_dispatch:
     types: [ build-tailscale ]
 
 permissions:
   contents: read
-
-concurrency:
-  group: build-tailscale-${{ github.ref }}
-  cancel-in-progress: false
 
 # If you are forking this repo, update the env values below to match your fork.
 # See `.github/FORK.md` for the full forking guide, including required repository secrets.
@@ -46,7 +42,7 @@ jobs:
     with:
       platforms: ${{ inputs.platforms || '' }}
       ref: ${{ inputs.ref || github.sha }}
-      retention_days: ${{ inputs.retention_days || 30 }}
+      retention_days: ${{ inputs.retention_days || '30' }}
       sign: true
     secrets:
       USIGN_SECRET_KEY_B64: ${{ secrets.USIGN_SECRET_KEY_B64 }}
@@ -75,6 +71,9 @@ jobs:
     name: Deploy Feed
     needs: [build, verify]
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'repository_dispatch' || (inputs.publish == true && inputs.platforms == '' && (inputs.ref == '' || inputs.ref == 'refs/heads/main'))) }}
+    concurrency:
+      group: tailscale-publish-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -242,6 +241,9 @@ jobs:
     name: Create Release
     needs: [build, verify]
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'repository_dispatch' || (inputs.publish == true && inputs.platforms == '' && (inputs.ref == '' || inputs.ref == 'refs/heads/main'))) }}
+    concurrency:
+      group: tailscale-publish-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
