@@ -17,8 +17,8 @@ on:
         default: ''
       retention_days:
         description: 'Artifact retention in days'
-        type: number
-        default: 30
+        type: string
+        default: '30'
   repository_dispatch:
     types: [ build-tailscale ]
 
@@ -42,7 +42,7 @@ jobs:
     with:
       platforms: ${{ inputs.platforms || '' }}
       ref: ${{ inputs.ref || github.sha }}
-      retention_days: ${{ inputs.retention_days || 30 }}
+      retention_days: ${{ inputs.retention_days || '30' }}
       sign: true
     secrets:
       USIGN_SECRET_KEY_B64: ${{ secrets.USIGN_SECRET_KEY_B64 }}

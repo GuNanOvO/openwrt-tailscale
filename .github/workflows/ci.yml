@@ -108,7 +108,7 @@ jobs:
     with:
       platforms: '["x86_64"]'
       ref: ${{ github.sha }}
-      retention_days: 1
+      retention_days: '1'
       sign: false
 
   smoke_verify:
