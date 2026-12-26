@@ -5,7 +5,7 @@ description: Install Tailscale on OpenWrt 25.12+ using the APK package manager â
 
 # APK Installation (OpenWrt 25.12+)
 
-This guide is for **OpenWrt 25.12 or later**, which uses the **APK** package manager.  
+This guide is for **OpenWrt 25.12 or later**, which uses the **APK** package manager (OpenWrt's newer package manager, unrelated to Android APK files).
 If you have an older version, go to [OPKG Installation](/en/guide/opkg-setup).
 
 ## **Step 1:** Download the public key

@@ -5,7 +5,7 @@ description: 在 OpenWrt 25.12+ 上使用 APK 包管理器安装 Tailscale — �
 
 # APK 安装 (OpenWrt 25.12+)
 
-本指南适用于 **OpenWrt 25.12 或更新版本**，使用 **APK** 包管理器。  
+本指南适用于 **OpenWrt 25.12 或更新版本**，使用 **APK** 包管理器（OpenWrt 的新版包管理器，与 Android 的 APK 安装包无关）。
 如果使用旧版本，请前往 [OPKG 安装](/zh/guide/opkg-setup)。
 
 ## **第一步：** 下载公钥
