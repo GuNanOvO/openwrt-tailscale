@@ -35,8 +35,9 @@
 #   --no-compile         Skip compiling; only set up the feed and select it in
 #                        .config (implies --no-index)
 #   --go-version <ver>   Pin a Go toolchain version; by default the latest
-#                        stable release is auto-detected from golang.google.cn
-#                        (fallback: go.dev), with 1.26.6 as the offline fallback
+#                        stable release is auto-detected from go.dev
+#                        (fallback: golang.google.cn), with 1.26.6 as the
+#                        offline fallback
 #   -h, --help           Show help
 #
 # Environment overrides:
@@ -44,7 +45,7 @@
 #   JOBS                 Parallel build jobs (default: nproc)
 #   GO_VERSION           Pin a Go version (same as --go-version)
 #   GO_VERSION_API       URL queried for the latest Go version
-#                        (default: https://golang.google.cn/VERSION?m=text)
+#                        (default: https://go.dev/VERSION?m=text)
 #
 # The script is idempotent: re-running it after `./scripts/feeds update -a` re-removes
 # the official tailscale and rebuilds this repository's version, so the override
@@ -65,12 +66,13 @@ JOBS="${JOBS:-$(nproc)}"
 BUILD_INDEX="true"
 BUILD_PACKAGE="true"
 GO_VERSION="${GO_VERSION:-}"
-# Latest-version endpoints, tried in order. golang.google.cn first: it is the
-# official Google mirror reachable from mainland China without a proxy; go.dev
-# is the international fallback. Both return "goX.Y.Z" on the first line.
+# Latest-version endpoints, tried in order. go.dev first: it is the canonical
+# international endpoint. golang.google.cn is the official Google mirror
+# reachable from mainland China without a proxy. Both return "goX.Y.Z" on the
+# first line.
 GO_VERSION_APIS=(
-    "${GO_VERSION_API:-https://golang.google.cn/VERSION?m=text}"
-    "https://go.dev/VERSION?m=text"
+    "${GO_VERSION_API:-https://go.dev/VERSION?m=text}"
+    "https://golang.google.cn/VERSION?m=text"
 )
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)"
@@ -113,8 +115,8 @@ Arguments:
   source                 Local openwrt-tailscale checkout; omit it to use the
                          remote GitHub feed (or $REPO_URL)
   go_version             Pin a Go toolchain version; by default the latest
-                         stable release is auto-detected from golang.google.cn
-                         (fallback: go.dev)
+                         stable release is auto-detected from go.dev
+                         (fallback: golang.google.cn)
 
 Options:
   --no-index             Skip 'make package/index'
@@ -128,7 +130,7 @@ Environment:
   JOBS                   Parallel jobs for make (default: nproc)
   GO_VERSION             Pin a Go version (same as --go-version)
   GO_VERSION_API         URL queried for the latest Go version
-                         (default: https://golang.google.cn/VERSION?m=text)
+                         (default: https://go.dev/VERSION?m=text)
 EOF
 }
 

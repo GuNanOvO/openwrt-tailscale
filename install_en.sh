@@ -499,7 +499,7 @@ remove() {
     echo "[INFO]: Cleaning tailscale related files..."
     for dir in $directories; do
         for bin in $binaries; do
-            if [ -f "$dir/$bin" ]; then
+            if [ -f "$dir/$bin" ] || [ -L "$dir/$bin" ]; then
                 echo "[INFO]: Deleting file: $dir/$bin"
                 rm -rf $dir/$bin
                 echo "[INFO]: Deleted file: $dir/$bin"
@@ -535,7 +535,7 @@ remove_unknown_file() {
         echo "[INFO]: Scanning for tailscale residual files..."
         for dir in $directories; do
             for file in $files; do
-                if [ -f "$dir/$file" ]; then
+                if [ -f "$dir/$file" ] || [ -L "$dir/$file" ]; then
                     echo "[INFO]: Found file: $dir/$file"
                 fi
             done
@@ -549,7 +549,7 @@ remove_unknown_file() {
 
             for dir in $directories; do
                 for file in $files; do
-                    if [ -f "$dir/$file" ]; then
+                    if [ -f "$dir/$file" ] || [ -L "$dir/$file" ]; then
                         echo "[INFO]: Deleting file: $dir/$file"
                         rm -rf $dir/$file
                         echo "[INFO]: Deleted file: $dir/$file"
@@ -2573,6 +2573,11 @@ show_help() {
 }
 
 
+# Unit tests source this file with INSTALL_SH_TESTING=1 to access helpers.
+if [ "${INSTALL_SH_TESTING:-0}" = "1" ]; then
+    return 0 2>/dev/null || exit 0
+fi
+
 # Read Parameters
 BIN_INSTALL="false"
 DOWNLOAD_ONLY="false"
@@ -2677,6 +2682,11 @@ main() {
     script_info
     option_menu
 }
+
+if [ "$prev_arg" = "--install-path" ]; then
+    echo "[ERROR]: --install-path requires a path" >&2
+    exit 1
+fi
 
 # Install modes are mutually exclusive
 _mode_count=0

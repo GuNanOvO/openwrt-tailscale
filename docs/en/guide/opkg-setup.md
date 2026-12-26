@@ -5,7 +5,7 @@ description: Install Tailscale on OpenWrt 24.10 or earlier using the OPKG packag
 
 # OPKG Installation (OpenWrt 24.10 or earlier)
 
-This guide is for **OpenWrt 24.10 or earlier**, which uses the **OPKG** package manager.  
+This guide is for **OpenWrt 24.10 or earlier**, which uses the **OPKG** package manager (OpenWrt's legacy package manager).
 If you have a newer version, go to [APK Installation](/en/guide/apk-setup).
 
 ## **Step 1:** Download and add the public key
@@ -19,6 +19,9 @@ wget -O /tmp/key-build.pub \
 opkg-key add /tmp/key-build.pub
 ```
 Or manually download the public key file and add it via opkg-key.
+
+> [!NOTE]
+> The OPKG public key is stored in `/etc/opkg/keys/` by `opkg-key`. OpenWrt 24.10 and earlier preserve this directory during `sysupgrade` (firmware upgrade) by default via `/lib/upgrade/keep.d/opkg`, so no additional configuration is needed.
 
 ## **Step 2:** Add the repository
 ### Add the repository to your OpenWrt configuration:  

@@ -17,6 +17,16 @@ wget -O /etc/apk/keys/gunanovo@github.io.pub \
 ```
 或者手动下载公钥文件到你的OpenWrt设备的 /etc/apk/keys/ 目录下。
 
+> [!NOTE]
+> OpenWrt 的 `sysupgrade`（固件升级命令）默认不会保留 `/etc/apk/keys/` 下的自定义公钥。升级固件后如果 `apk update` 提示 `UNTRUSTED signature`，请重新执行上面的下载命令。为避免升级后丢失公钥，可单独将该公钥文件加入 sysupgrade 备份列表（建议只添加该文件，不要添加整个目录，以免覆盖 OpenWrt 自带公钥）：
+
+```sh
+grep -qxF '/etc/apk/keys/gunanovo@github.io.pub' /etc/sysupgrade.conf || \
+  echo '/etc/apk/keys/gunanovo@github.io.pub' >> /etc/sysupgrade.conf
+```
+
+可通过 `sysupgrade -l | grep gunanovo`（列出升级时会备份的文件）确认公钥已纳入备份列表。
+
 ## **第二步：** 添加软件源
 ### 将软件源添加到你的 OpenWrt 配置中：  
 在你的 OpenWrt 设备上执行以下命令：  
