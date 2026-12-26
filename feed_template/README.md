@@ -16,6 +16,9 @@
 wget -O /tmp/key-build.pub https://gunanovo.github.io/openwrt-tailscale/key-build.pub && opkg-key add /tmp/key-build.pub
 ```
 
+> [!NOTE]
+> OPKG 公钥会由 `opkg-key` 保存到 `/etc/opkg/keys/`。OpenWrt 24.10 及更早版本默认会通过 `/lib/upgrade/keep.d/opkg` 在 sysupgrade（固件升级）时保留该目录，无需额外配置。
+
 **2. 添加软件源**
 
 ```sh
@@ -28,13 +31,23 @@ echo "src/gz openwrt-tailscale https://gunanovo.github.io/openwrt-tailscale/$(op
 src/gz openwrt-tailscale https://gunanovo.github.io/openwrt-tailscale/{你的设备架构}
 ```
 
-### OpenWrt 25.10 或更新版本（APK）
+### OpenWrt 25.12 或更新版本（APK）
 
 **1. 添加公钥**
 
 ```sh
 wget -O /etc/apk/keys/gunanovo@github.io.pub https://gunanovo.github.io/openwrt-tailscale/key-build.rsa.pub
 ```
+
+> [!NOTE]
+> OpenWrt 的 sysupgrade（固件升级命令）默认不会保留 `/etc/apk/keys/` 下的自定义公钥。升级固件后如果 `apk update` 提示 `UNTRUSTED signature`，请重新执行上面的下载命令。为避免升级后丢失公钥，可单独将该公钥文件加入 sysupgrade 备份列表（建议只添加该文件，不要添加整个目录，以免覆盖 OpenWrt 自带公钥）：
+
+```sh
+grep -qxF '/etc/apk/keys/gunanovo@github.io.pub' /etc/sysupgrade.conf || \
+  echo '/etc/apk/keys/gunanovo@github.io.pub' >> /etc/sysupgrade.conf
+```
+
+可通过 `sysupgrade -l | grep gunanovo`（列出升级时会备份的文件）确认公钥已纳入备份列表。
 
 **2. 添加软件源**
 
@@ -59,7 +72,7 @@ opkg update
 opkg install tailscale
 ```
 
-### OpenWrt 25.10 或更新版本（APK）
+### OpenWrt 25.12 或更新版本（APK）
 
 ```sh
 apk update

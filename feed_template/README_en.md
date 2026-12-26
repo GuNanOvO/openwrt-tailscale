@@ -16,6 +16,9 @@ Choose the setup method according to your OpenWrt version.
 wget -O /tmp/key-build.pub https://gunanovo.github.io/openwrt-tailscale/key-build.pub && opkg-key add /tmp/key-build.pub
 ```
 
+> [!NOTE]
+> The OPKG public key is stored in `/etc/opkg/keys/` by `opkg-key`. OpenWrt 24.10 and earlier preserve this directory during sysupgrade (firmware upgrade) by default via `/lib/upgrade/keep.d/opkg`, so no additional configuration is needed.
+
 **2. Add the repository**
 
 ```sh
@@ -28,13 +31,23 @@ Or manually edit `/etc/opkg/customfeeds.conf` and add the following line (replac
 src/gz openwrt-tailscale https://gunanovo.github.io/openwrt-tailscale/{your device architecture}
 ```
 
-### OpenWrt 25.10 or later (APK)
+### OpenWrt 25.12 or later (APK)
 
 **1. Add the public key**
 
 ```sh
 wget -O /etc/apk/keys/gunanovo@github.io.pub https://gunanovo.github.io/openwrt-tailscale/key-build.rsa.pub
 ```
+
+> [!NOTE]
+> OpenWrt's sysupgrade (firmware upgrade command) does not preserve custom public key files under `/etc/apk/keys/` by default. If `apk update` reports `UNTRUSTED signature` after a firmware upgrade, run the download command above again. To keep the key across upgrades, add just the key file to the sysupgrade backup list (avoid adding the whole directory so OpenWrt's own key is not carried over):
+
+```sh
+grep -qxF '/etc/apk/keys/gunanovo@github.io.pub' /etc/sysupgrade.conf || \
+  echo '/etc/apk/keys/gunanovo@github.io.pub' >> /etc/sysupgrade.conf
+```
+
+You can verify it is included with `sysupgrade -l | grep gunanovo` (lists files included in the upgrade backup).
 
 **2. Add the repository**
 
@@ -59,7 +72,7 @@ opkg update
 opkg install tailscale
 ```
 
-### OpenWrt 25.10 or later (APK)
+### OpenWrt 25.12 or later (APK)
 
 ```sh
 apk update

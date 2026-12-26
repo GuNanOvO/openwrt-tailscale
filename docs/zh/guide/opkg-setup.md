@@ -5,7 +5,7 @@ description: 在 OpenWrt 24.10 或更早版本上使用 OPKG 包管理器安装 
 
 # OPKG 安装 (OpenWrt 24.10 或更早)
 
-本指南适用于 **OpenWrt 24.10 或更早版本**，使用 **OPKG** 包管理器。  
+本指南适用于 **OpenWrt 24.10 或更早版本**，使用 **OPKG** 包管理器（OpenWrt 旧版使用的传统包管理器）。
 如果使用新版本，请前往 [APK 安装](/zh/guide/apk-setup)。
 
 ## **第一步：** 下载并添加公钥
@@ -19,6 +19,9 @@ wget -O /tmp/key-build.pub \
 opkg-key add /tmp/key-build.pub
 ```
 或者手动下载公钥文件并通过 opkg-key 添加。
+
+> [!NOTE]
+> OPKG 公钥会由 `opkg-key` 保存到 `/etc/opkg/keys/`。OpenWrt 24.10 及更早版本默认会通过 `/lib/upgrade/keep.d/opkg` 在 `sysupgrade`（固件升级）时保留该目录，无需额外配置。
 
 ## **第二步：** 添加软件源
 ### 将软件源添加到你的 OpenWrt 配置中：  

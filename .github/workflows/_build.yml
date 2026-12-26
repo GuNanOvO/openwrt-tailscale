@@ -326,7 +326,39 @@ jobs:
               bash /builder/build_scripts/build_apk.sh "${{ steps.get_build_version.outputs.version }}" "${{ matrix.platform }}"
           fi
 
+      - name: Verify signed APK index
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.sign }}" != "true" ]; then
+            echo "Skipping APK signature verification for unsigned build"
+            exit 0
+          fi
+          if echo "${{ env.SKIP_TARGETS_25 }}" | grep -qw "${{ matrix.platform }}"; then
+            echo "Skipping APK signature verification for skipped target: ${{ matrix.platform }}"
+            exit 0
+          fi
+          index="bin/packages/${{ matrix.platform }}/base/packages.adb"
+          test -s "$index"
+          test -s repo/feed_template/key-build.rsa.pub
+          test ! -L repo/feed_template/key-build.rsa.pub
+          keys_dir="$(mktemp -d)"
+          trap 'rm -rf "$keys_dir"' EXIT
+          cp repo/feed_template/key-build.rsa.pub "$keys_dir/key-build.rsa.pub"
+          chmod 755 "$keys_dir"
+          chmod 644 "$keys_dir/key-build.rsa.pub"
+          docker run --rm \
+            --network none \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -v "$(pwd)/bin/packages/${{ matrix.platform }}/base:/art:ro" \
+            -v "$keys_dir:/keys:ro" \
+            --entrypoint /bin/sh \
+            ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_APK_SDK }} \
+            -c '/builder/staging_dir/host/bin/apk --keys-dir /keys verify /art/packages.adb'
+
       - name: Clean Up Build Scripts and Keys
+        if: ${{ always() }}
         run: |
           rm -rf build_scripts
           rm -rf tailscale

@@ -15,7 +15,17 @@ Run the following command on your OpenWrt device:
 wget -O /etc/apk/keys/gunanovo@github.io.pub \
   https://gunanovo.github.io/openwrt-tailscale/key-build.rsa.pub
 ```
-Or manually download the public key file to /etc/apk/keys/ on your OpenWrt device.
+Or manually download the public key file to `/etc/apk/keys/` on your OpenWrt device.
+
+> [!NOTE]
+> OpenWrt's `sysupgrade` (firmware upgrade command) does not preserve custom public key files under `/etc/apk/keys/` by default. If `apk update` reports `UNTRUSTED signature` after a firmware upgrade, run the download command above again. To keep the key across upgrades, add just the key file to the sysupgrade backup list (avoid adding the whole directory so OpenWrt's own key is not carried over):
+
+```sh
+grep -qxF '/etc/apk/keys/gunanovo@github.io.pub' /etc/sysupgrade.conf || \
+  echo '/etc/apk/keys/gunanovo@github.io.pub' >> /etc/sysupgrade.conf
+```
+
+You can verify it is included with `sysupgrade -l | grep gunanovo` (lists files included in the upgrade backup).
 
 ## **Step 2:** Add the repository
 ### Add the repository to your OpenWrt configuration:  
