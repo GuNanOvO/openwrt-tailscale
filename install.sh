@@ -1,13 +1,21 @@
 #!/bin/sh
 
 # 脚本信息
-SCRIPT_VERSION="v1.1.1"
-SCRIPT_DATE="2025/03/24"
+SCRIPT_VERSION="v1.2.0"
+SCRIPT_DATE="2026/12/29"
 
 # 基本配置
 REPO="gunanovo/openwrt-tailscale"
+REPO_TINY="${REPO}-tiny"
+REPO_FULL="${REPO}-full"
+ACTIVE_REPO="${REPO}"
+TAILSCALE_VARIANT="standard"
+TAILSCALE_LOCAL_VARIANT=""
+VARIANT_EXPLICIT="false"
+TAILSCALE_VARIANT_MARKER="/usr/sbin/.tailscale_variant"
+CUSTOM_PROXY_BASE=""
 REPO_URL="https://github.com/${REPO}"
-URL_HEAD="https://raw.githubusercontent.com/${REPO}/refs/heads/feed"
+URL_HEAD="https://raw.githubusercontent.com/${ACTIVE_REPO}/refs/heads/feed"
 TAILSCALE_FILE="" # 由get_tailscale_info设置
 PACKAGES_TO_CHECK="libc kmod-tun ca-bundle"
 
@@ -29,16 +37,6 @@ TMP_TAILSCALE='#!/bin/sh
 
                 if [ -f "/tmp/tailscale" ]; then
                     /tmp/tailscale "$@"
-                fi'
-# TMP安装 [/usr/sbin/tailscaled]
-TMP_TAILSCALED='#!/bin/sh
-                set -e
-                if [ -f "/tmp/tailscaled" ]; then
-                    exec /tmp/tailscaled "$@"
-                else
-                    # /tmp 被清空(如重启后): 只下载恢复文件, 服务由外层 init 统一启停
-                    /usr/sbin/install.sh --tempinstall --download-only
-                    exec /tmp/tailscaled "$@"
                 fi'
 
 TAILSCALE_LATEST_VERSION="" # 由get_tailscale_info设置
@@ -98,6 +96,58 @@ search lan
 nameserver 223.5.5.5
 nameserver 119.29.29.29
 EOF
+}
+
+# 函数：切换构建版本（standard / tiny / full）
+set_variant() {
+    local variant="$1"
+    case "$variant" in
+        standard)
+            TAILSCALE_VARIANT="standard"
+            ACTIVE_REPO="$REPO"
+            ;;
+        tiny)
+            TAILSCALE_VARIANT="tiny"
+            ACTIVE_REPO="$REPO_TINY"
+            ;;
+        full)
+            TAILSCALE_VARIANT="full"
+            ACTIVE_REPO="$REPO_FULL"
+            ;;
+        *)
+            echo "[ERROR]: 无效的构建版本 '$variant'，请使用: standard、tiny 或 full" >&2
+            return 1
+            ;;
+    esac
+
+    URL_HEAD="https://raw.githubusercontent.com/${ACTIVE_REPO}/refs/heads/feed"
+    if [ "$USE_CUSTOM_PROXY" = "true" ] && [ -n "$CUSTOM_PROXY_BASE" ]; then
+        PROXYS="${CUSTOM_PROXY_BASE}/${URL_HEAD}"
+    else
+        PROXYS="https://ghfast.top/${URL_HEAD}
+https://gh-proxy.org/${URL_HEAD}
+https://cdn.jsdelivr.net/gh/${ACTIVE_REPO}@feed
+https://raw.githubusercontent.com/${ACTIVE_REPO}/refs/heads/feed"
+    fi
+    AVAILABLE_URL_HEAD=""
+    return 0
+}
+
+# 函数：未显式指定 --variant 时自动沿用本机已安装版本
+auto_select_installed_variant() {
+    if [ "$VARIANT_EXPLICIT" != "true" ] && [ -n "$TAILSCALE_LOCAL_VARIANT" ]; then
+        set_variant "$TAILSCALE_LOCAL_VARIANT"
+    fi
+}
+
+# 函数：若已配置定时更新副本，同步更新 /usr/sbin/tailscale-install.sh
+sync_cron_script_copy() {
+    if [ -f "/usr/sbin/tailscale-install.sh" ] && [ -f "$0" ]; then
+        if [ "$0" != "/usr/sbin/tailscale-install.sh" ]; then
+            cp "$0" /usr/sbin/tailscale-install.sh 2>/dev/null \
+                && chmod 755 /usr/sbin/tailscale-install.sh 2>/dev/null || true
+        fi
+    fi
 }
 
 check_package_manager() {
@@ -168,6 +218,7 @@ check_tailscale_install_status() {
     local bin_sbin="/usr/sbin/tailscaled"
     local bin_tmp="/tmp/tailscaled"
 
+    TAILSCALE_LOCAL_VARIANT=""
     local has_bin=false
     local has_sbin=false
     local has_tmp=false
@@ -193,12 +244,18 @@ check_tailscale_install_status() {
     fi
 
     if command -v tailscale >/dev/null 2>&1; then
-        local version_output
-        version_output=$(tailscale version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' | head -n 1 | sed 's/-\([0-9][0-9]*\)$/-r\1/')
+        local raw_ver_out version_output
+        raw_ver_out=$(tailscale version 2>/dev/null)
+        version_output=$(printf '%s\n' "$raw_ver_out" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' | head -n 1 | sed 's/-\([0-9][0-9]*\)$/-r\1/')
         if [ -z "$version_output" ]; then
-            version_output=$(tailscale version 2>/dev/null | head -n 1 | tr -d '[:space:]')
+            version_output=$(printf '%s\n' "$raw_ver_out" | head -n 1 | tr -d '[:space:]')
         fi
         [ -n "$version_output" ] && TAILSCALE_LOCAL_VERSION="$version_output"
+        case "$raw_ver_out" in
+            *"(OpenWrt-Tiny)"*) TAILSCALE_LOCAL_VARIANT="tiny" ;;
+            *"(OpenWrt-Full)"*) TAILSCALE_LOCAL_VARIANT="full" ;;
+            *"(OpenWrt-UPX)"*)  TAILSCALE_LOCAL_VARIANT="standard" ;;
+        esac
     fi
 
     # 灵活状态判定
@@ -247,14 +304,28 @@ check_tailscale_install_status() {
             TAILSCALE_INSTALL_STATUS="binary"
             IS_TAILSCALE_INSTALLED="true"
             if command -v tailscale >/dev/null 2>&1; then
-                local version_output
-                version_output=$(tailscale version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' | head -n 1 | sed 's/-\([0-9][0-9]*\)$/-r\1/')
+                local raw_ver_out version_output
+                raw_ver_out=$(tailscale version 2>/dev/null)
+                version_output=$(printf '%s\n' "$raw_ver_out" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' | head -n 1 | sed 's/-\([0-9][0-9]*\)$/-r\1/')
                 if [ -z "$version_output" ]; then
-                    version_output=$(tailscale version 2>/dev/null | head -n 1 | tr -d '[:space:]')
+                    version_output=$(printf '%s\n' "$raw_ver_out" | head -n 1 | tr -d '[:space:]')
                 fi
                 [ -n "$version_output" ] && TAILSCALE_LOCAL_VERSION="$version_output"
+                case "$raw_ver_out" in
+                    *"(OpenWrt-Tiny)"*) TAILSCALE_LOCAL_VARIANT="tiny" ;;
+                    *"(OpenWrt-Full)"*) TAILSCALE_LOCAL_VARIANT="full" ;;
+                    *"(OpenWrt-UPX)"*)  TAILSCALE_LOCAL_VARIANT="standard" ;;
+                esac
             fi
         fi
+    fi
+
+    if [ -z "$TAILSCALE_LOCAL_VARIANT" ] && { [ "$IS_TAILSCALE_INSTALLED" = "true" ] || [ "${DOWNLOAD_ONLY:-false}" = "true" ]; } && [ -f "$TAILSCALE_VARIANT_MARKER" ]; then
+        local marker_variant
+        marker_variant=$(head -n 1 "$TAILSCALE_VARIANT_MARKER" 2>/dev/null | tr -d '[:space:]')
+        case "$marker_variant" in
+            standard|tiny|full) TAILSCALE_LOCAL_VARIANT="$marker_variant" ;;
+        esac
     fi
 
     [ "$IS_TAILSCALE_INSTALLED" = "true" ] && FOUND_TAILSCALE_FILE="true"
@@ -302,15 +373,21 @@ check_device_storage() {
 
 # 函数：测试proxy
 test_proxy() {
+    local non_fatal="${1:-false}"
     local attempt_range="1 2 3"
     # 超时时间（秒）
     local attempt_timeout=10
     local version
 
     # 后台守护模式下沿用前台已选定（含自定义代理）的地址，避免配置丢失
+    # 仅当 TS_PROXY_URL 确实指向当前 ACTIVE_REPO 时才复用，避免跨版本串源
     if [ -n "${TS_PROXY_URL:-}" ]; then
-        AVAILABLE_URL_HEAD="$TS_PROXY_URL"
-        return 0
+        case "$TS_PROXY_URL" in
+            *"/${ACTIVE_REPO}/"*|*"/${ACTIVE_REPO}@"*)
+                AVAILABLE_URL_HEAD="$TS_PROXY_URL"
+                return 0
+                ;;
+        esac
     fi
 
     for attempt_times in $attempt_range; do
@@ -327,15 +404,17 @@ test_proxy() {
 
     if [ "$USE_CUSTOM_PROXY" == "true" ] && [ -z "$AVAILABLE_URL_HEAD" ]; then
         echo ""
-        echo "[ERROR]: 您的自定义代理不可用, 脚本退出..."
+        echo "[ERROR]: 您的自定义代理不可用..."
+        [ "$non_fatal" = "true" ] && return 1
         exit 1
     fi
 
     if [ -z "$AVAILABLE_URL_HEAD" ]; then
-        echo "[ERROR]: 所有代理均不可用, 脚本退出..."
+        echo "[ERROR]: 所有代理均不可用..."
         echo "1. 确保网络连接正常"
         echo "2. 重试"
         echo "3. 报告开发者"
+        [ "$non_fatal" = "true" ] && return 1
         exit 1
     fi
 }
@@ -359,16 +438,23 @@ get_tailscale_info() {
 
     for attempt_times in $attempt_range; do
         version=$(wget -qO- --timeout=$attempt_timeout "$AVAILABLE_URL_HEAD/${DEVICE_TARGET}/version" | tr -d ' \n\r')
-        file_size=$(wget -qO- --timeout=$attempt_timeout "$AVAILABLE_URL_HEAD/${DEVICE_TARGET}/bin.size" | tr -d ' \n\r')
-
-        if [ -n "$version" ] && [ -n "$file_size" ]; then
-            break
+        if [ "$TAILSCALE_VARIANT" = "full" ]; then
+            if [ -n "$version" ]; then
+                break
+            else
+                sleep 1
+            fi
         else
-            sleep 1
+            file_size=$(wget -qO- --timeout=$attempt_timeout "$AVAILABLE_URL_HEAD/${DEVICE_TARGET}/bin.size" | tr -d ' \n\r')
+            if [ -n "$version" ] && [ -n "$file_size" ]; then
+                break
+            else
+                sleep 1
+            fi
         fi
     done
 
-    if [ -z "$version" ] || [ -z "$file_size" ]; then
+    if [ -z "$version" ] || { [ "$TAILSCALE_VARIANT" != "full" ] && [ -z "$file_size" ]; }; then
         echo ""
         echo "[ERROR]: 无法获取 tailscale 版本或文件大小"
         echo "1. 确保网络连接正常"
@@ -386,13 +472,15 @@ get_tailscale_info() {
             exit 1
             ;;
     esac
-    case "$file_size" in
-        ''|*[!0-9]*)
-            echo "[ERROR]: 获取到的文件大小无效: $file_size"
-            echo "[ERROR]: 请检查网络或代理设置后重试"
-            exit 1
-            ;;
-    esac
+    if [ "$TAILSCALE_VARIANT" != "full" ]; then
+        case "$file_size" in
+            ''|*[!0-9]*)
+                echo "[ERROR]: 获取到的文件大小无效: $file_size"
+                echo "[ERROR]: 请检查网络或代理设置后重试"
+                exit 1
+                ;;
+        esac
+    fi
 
     TAILSCALE_LATEST_VERSION="$version"
     # package files are named tailscale-<version>-r<release> (e.g. tailscale-1.102.4-r2);
@@ -401,6 +489,25 @@ get_tailscale_info() {
         *-r*) TAILSCALE_FILE="tailscale-${TAILSCALE_LATEST_VERSION}" ;;
         *)    TAILSCALE_FILE="tailscale-${TAILSCALE_LATEST_VERSION}-r1" ;;
     esac
+
+    if [ "$TAILSCALE_VARIANT" = "full" ]; then
+        # full 变体仅托管 .ipk/.apk（解压约 27-30MB），不提供裸 tailscaled
+        # 持久升级时旧 /usr/sbin/tailscaled 会被替换，计入其已占空间避免误判空间不足
+        local existing_bin_mb=0
+        if [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ] && [ -f "/usr/sbin/tailscaled" ]; then
+            existing_bin_mb=$(( $(wc -c < "/usr/sbin/tailscaled" 2>/dev/null || echo 0) / 1024 / 1024 ))
+        fi
+        TAILSCALE_FILE_SIZE=30
+        if [ $((DEVICE_STORAGE_AVAILABLE + existing_bin_mb)) -gt "$TAILSCALE_FILE_SIZE" ]; then
+            TAILSCALE_PERSISTENT_INSTALLABLE="true"
+        else
+            TAILSCALE_PERSISTENT_INSTALLABLE="false"
+        fi
+        TAILSCALE_TEMP_INSTALLABLE="false"
+        TAILSCALE_BINARY_INSTALLABLE="false"
+        return 0
+    fi
+
     TAILSCALE_FILE_SIZE=$((file_size / 1024 / 1024))
 
     if [ "$DEVICE_STORAGE_AVAILABLE" -gt "$TAILSCALE_FILE_SIZE" ]; then
@@ -432,8 +539,16 @@ get_tailscale_info() {
 
 # 函数：更新
 update() {
-    echo "[INFO]: 正在更新..."
-    if [ "$TAILSCALE_INSTALL_STATUS" = "temp" ]; then
+    echo "[INFO]: 正在更新 (目标版本: $TAILSCALE_VARIANT)..."
+    if [ "$TAILSCALE_VARIANT" = "full" ] && [ "$TAILSCALE_INSTALL_STATUS" != "persistent" ]; then
+        if [ "$TAILSCALE_PERSISTENT_INSTALLABLE" = "true" ]; then
+            echo "[INFO]: full 变体仅支持持久安装，将自动切换为持久安装..."
+            persistent_install "true" "true" || return $?
+        else
+            echo "[ERROR]: full 变体仅提供 .ipk/.apk 安装包且当前可用存储不足 (需 > 30M)" >&2
+            return 1
+        fi
+    elif [ "$TAILSCALE_INSTALL_STATUS" = "temp" ]; then
         echo "[INFO]: 检测到临时安装模式，执行临时安装更新..."
         temp_install "" "true" || return $?
     elif [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ]; then
@@ -561,8 +676,8 @@ remove() {
         done
     done
 
-    # 清理安装模式标记
-    rm -f "$TAILSCALE_MODE_MARKER" 2>/dev/null || true
+    # 清理安装模式与变体标记
+    rm -f "$TAILSCALE_MODE_MARKER" "$TAILSCALE_VARIANT_MARKER" 2>/dev/null || true
 
     echo "[INFO]: 删除tailscale虚拟网卡..."
     ip link delete tailscale0
@@ -612,6 +727,7 @@ remove_unknown_file() {
 
             echo "[INFO]: 删除tailscale虚拟网卡..."
             ip link delete tailscale0
+            rm -f "$TAILSCALE_MODE_MARKER" "$TAILSCALE_VARIANT_MARKER" 2>/dev/null || true
 
             echo "[INFO]: 已删除所有残留文件，重启脚本..."
             sleep 2
@@ -713,7 +829,7 @@ guarded_install() {
     echo "[INFO]: 日志文件: $guard_log"
 
     GUARD_INSTALL_PATH="$ipath" TS_GUARDED_RUN=true TS_FROM_MODE="$from_mode" TS_PROXY_URL="$AVAILABLE_URL_HEAD" \
-        setsid sh "$0" $guard_cmd --yes >>"$guard_log" 2>&1 </dev/null &
+        setsid sh "$0" --variant "$TAILSCALE_VARIANT" $guard_cmd --yes >>"$guard_log" 2>&1 </dev/null &
     local guard_pid=$!
     # Ctrl-C/TERM 时终止整个后台进程组（含 wget/opkg 等子进程）并确认退出,
     # 避免"看似取消实则继续安装"
@@ -774,7 +890,11 @@ persistent_install() {
         echo "┌─ [WARNING]!!!请您确认以下信息:"
         echo "│"
         echo "│ 使用持久安装时, 请您确认您的openwrt的剩余空间至少大于"
-        echo "│ "$TAILSCALE_FILE_SIZE", 推荐大于$(expr $TAILSCALE_FILE_SIZE \* 3)M."
+        if [ "$TAILSCALE_VARIANT" = "full" ]; then
+            echo "│ 30M, 推荐大于 35M (当前版本: $TAILSCALE_VARIANT)."
+        else
+            echo "│ "$TAILSCALE_FILE_SIZE", 推荐大于$(expr $TAILSCALE_FILE_SIZE \* 3)M."
+        fi
         echo "│ 安装时产生任何错误, 您可以于:"
         echo "│ "$REPO_URL"/issues"
         echo "│ 提出反馈. 谢谢您的使用! /<3"
@@ -786,6 +906,11 @@ persistent_install() {
             echo "[INFO]: 取消持久安装"
             return
         fi
+    fi
+
+    if [ "$TAILSCALE_VARIANT" = "full" ] && [ "$TAILSCALE_PERSISTENT_INSTALLABLE" != "true" ]; then
+        echo "[ERROR]: full 变体解压后约 27-30M，当前可用空间不足（需 > 30M），已中止以避免破坏现有安装" >&2
+        return 1
     fi
 
     # 通过 SSH（尤其是 Tailscale 连接）操作时，安装/更新过程会短暂断开网络。
@@ -821,6 +946,27 @@ persistent_install() {
     echo "[INFO]: 开始下载tailscale文件..."
     downloader
 
+    # 若依赖包(kmod-tun/ca-bundle 等)尚未全部安装且当前无索引缓存，
+    # 先刷新包管理器索引，避免全新刷机设备报 cannot find dependency kmod-tun
+    local deps_ready=true
+    if [ "$PACKAGE_MANAGER" = "opkg" ]; then
+        for pkg in $PACKAGES_TO_CHECK; do
+            opkg list-installed 2>/dev/null | grep -q "^$pkg " || { deps_ready=false; break; }
+        done
+        if ! $deps_ready; then
+            echo "[INFO]: 检测到缺少运行依赖，刷新 opkg 软件源索引..."
+            opkg update || true
+        fi
+    elif [ "$PACKAGE_MANAGER" = "apk" ]; then
+        for pkg in $PACKAGES_TO_CHECK; do
+            apk info 2>/dev/null | grep -q "^$pkg$" || { deps_ready=false; break; }
+        done
+        if ! $deps_ready; then
+            echo "[INFO]: 检测到缺少运行依赖，刷新 apk 软件源索引..."
+            apk update || true
+        fi
+    fi
+
     # 安装前停止服务：避免安装触发的 start 对运行中的 daemon 执行清理，
     # 导致地址与防火墙规则丢失（运行中的 daemon 不会因实例数据未变而被 procd 重启）
     echo "[INFO]: 安装前停止 tailscale 服务（网络会短暂中断）..."
@@ -836,6 +982,11 @@ persistent_install() {
             echo "[INFO]: 检测到包管理器残留记录但文件缺失, 正在清除残留记录..."
             pkg_remove_tailscale
         fi
+    fi
+
+    local apk_add_flags="--allow-untrusted --force-overwrite"
+    if [ "$PACKAGE_MANAGER" = "apk" ] && apk add --help 2>&1 | grep -q -- '--force-reinstall'; then
+        apk_add_flags="--force-reinstall $apk_add_flags"
     fi
 
     local install_success=false
@@ -855,13 +1006,34 @@ persistent_install() {
             fi
         elif [ "$PACKAGE_MANAGER" = "apk" ]; then
             echo "[INFO]: 安装/更新tailscale APK包..."
-            # --force-reinstall: 同版本已登记时(例如 luci-app-tailscale-community 依赖导致
-            # apk del 无法清除记录)也强制重装, 避免被"已安装"跳过导致文件缺失
-            if apk add --force-reinstall --allow-untrusted --force-overwrite /tmp/$TAILSCALE_FILE.apk; then
-                install_success=true
-                echo "[INFO]: APK包安装成功"
-                rm -f "/tmp/$TAILSCALE_FILE.apk" "/tmp/$TAILSCALE_FILE.sha256"
-                break
+            # OpenWrt 25.12.0 (apk-tools 3.0.2) 不支持 --force-reinstall；仅在支持时附加。
+            # 若受反向依赖限制且同哈希文件未重写导致二进制缺失，则通过 apk extract 兜底恢复。
+            # shellcheck disable=SC2086
+            if apk add $apk_add_flags "/tmp/$TAILSCALE_FILE.apk"; then
+                if [ ! -x "/usr/sbin/tailscaled" ]; then
+                    echo "[INFO]: 检测到二进制未写入，正在从 APK 包恢复文件..."
+                    local ts_extract_dir="/tmp/ts-apk-extract.$$"
+                    rm -rf "$ts_extract_dir" && mkdir -p "$ts_extract_dir"
+                    if apk extract --allow-untrusted --destination "$ts_extract_dir" "/tmp/$TAILSCALE_FILE.apk"; then
+                        cp -a "$ts_extract_dir"/usr/sbin/tailscale* /usr/sbin/ 2>/dev/null || true
+                        if [ -f "$ts_extract_dir/etc/init.d/tailscale" ]; then
+                            cp -a "$ts_extract_dir/etc/init.d/tailscale" /etc/init.d/tailscale 2>/dev/null || true
+                            chmod +x /etc/init.d/tailscale 2>/dev/null || true
+                        fi
+                        if [ ! -f "/etc/config/tailscale" ] && [ -f "$ts_extract_dir/etc/config/tailscale" ]; then
+                            cp -a "$ts_extract_dir/etc/config/tailscale" /etc/config/tailscale 2>/dev/null || true
+                        fi
+                    fi
+                    rm -rf "$ts_extract_dir"
+                fi
+                if [ -x "/usr/sbin/tailscaled" ]; then
+                    install_success=true
+                    echo "[INFO]: APK包安装成功"
+                    rm -f "/tmp/$TAILSCALE_FILE.apk" "/tmp/$TAILSCALE_FILE.sha256"
+                    break
+                else
+                    echo "[INFO]: APK包安装后缺少 /usr/sbin/tailscaled，准备重试..."
+                fi
             else
                 echo "[INFO]: APK包安装失败，准备重试..."
             fi
@@ -886,6 +1058,9 @@ persistent_install() {
             chmod +x "/etc/init.d/tailscale" 2>/dev/null || true
         fi
     done
+
+    printf '%s\n' "$TAILSCALE_VARIANT" > "$TAILSCALE_VARIANT_MARKER" 2>/dev/null || true
+    sync_cron_script_copy
 
     echo "[INFO]: 验证安装状态..."
     check_tailscale_install_status
@@ -941,6 +1116,10 @@ temp_to_persistent() {
 # 函数：仅下载/恢复临时安装文件（开机后 /tmp 被清空时由 wrapper 调用）
 # 不触碰配置、依赖与服务状态, 服务由外层 init 统一启停
 temp_download_only() {
+    if [ "$TAILSCALE_VARIANT" = "full" ]; then
+        echo "[ERROR]: full 变体仅提供 .ipk/.apk 安装包，不支持临时安装" >&2
+        exit 1
+    fi
     local attempt_range="1 2 3"
     local attempt_timeout=20
     local sha_file="/tmp/tailscaled.sha256"
@@ -984,6 +1163,11 @@ temp_download_only() {
 temp_install() {
     local confirm2temp_install=$1
     local silent_install=$2
+
+    if [ "$TAILSCALE_VARIANT" = "full" ]; then
+        echo "[ERROR]: full 变体仅提供 .ipk/.apk 安装包，不支持临时安装，请改用持久安装 (--persistent-install) 或指定 --variant standard / tiny" >&2
+        exit 1
+    fi
 
     if [ "$silent_install" != "true" ]; then
         echo "┌─ [WARNING]!!!请您确认以下信息:"
@@ -1090,8 +1274,20 @@ temp_install() {
 
     echo "[INFO]: 创建启动脚本..."
     echo "$TMP_TAILSCALE" > /usr/sbin/tailscale
-    echo "$TMP_TAILSCALED" > /usr/sbin/tailscaled
+    cat > /usr/sbin/tailscaled <<EOF
+#!/bin/sh
+set -e
+if [ -f "/tmp/tailscaled" ]; then
+    exec /tmp/tailscaled "\$@"
+else
+    # /tmp 被清空(如重启后): 只下载恢复文件, 服务由外层 init 统一启停
+    /usr/sbin/install.sh --variant ${TAILSCALE_VARIANT} --tempinstall --download-only
+    exec /tmp/tailscaled "\$@"
+fi
+EOF
     ln -sf /tmp/tailscaled /tmp/tailscale
+    printf '%s\n' "$TAILSCALE_VARIANT" > "$TAILSCALE_VARIANT_MARKER" 2>/dev/null || true
+    sync_cron_script_copy
 
     # 固化当前脚本到 root 专属路径: /tmp 被清空后 /usr/sbin/tailscaled
     # 包装脚本会调用 /usr/sbin/install.sh 自动重下
@@ -1522,6 +1718,11 @@ binary_install() {
     local confirm2binary_install=$1
     local silent_install=$2
 
+    if [ "$TAILSCALE_VARIANT" = "full" ]; then
+        echo "[ERROR]: full 变体仅提供 .ipk/.apk 安装包，不支持二进制安装，请改用持久安装 (--persistent-install) 或指定 --variant standard / tiny" >&2
+        exit 1
+    fi
+
     # 确定安装路径
     local install_path="${GUARD_INSTALL_PATH:-${CUSTOM_INSTALL_PATH:-/usr/sbin}}"
     # 仅当 CUSTOM_INSTALL_PATH 与 GUARD_INSTALL_PATH 都未设置时才从标记文件恢复路径：
@@ -1698,6 +1899,8 @@ binary_install() {
 
     # 创建安装模式标记
     echo "binary:${install_path}" > "$TAILSCALE_MODE_MARKER" 2>/dev/null || true
+    printf '%s\n' "$TAILSCALE_VARIANT" > "$TAILSCALE_VARIANT_MARKER" 2>/dev/null || true
+    sync_cron_script_copy
 
     # 在安装路径下创建 tailscale -> tailscaled 符号链接
     ln -sf "tailscaled" "${install_path}/tailscale" 2>/dev/null || true
@@ -1946,11 +2149,15 @@ cron_check_update() {
             return 0
         fi
 
-        echo "[$(date)] TAILSCALE_CRON: 开始自动更新..." >> "$CRON_LOG"
+        echo "[$(date)] TAILSCALE_CRON: 开始自动更新 (variant=$TAILSCALE_VARIANT)..." >> "$CRON_LOG"
         # cron 环境没有交互式 SSH 连接，无需后台守护
         export TS_NO_DAEMON=true
         # 根据当前安装模式自动选择更新方式
         local update_rc=0
+        if [ "$TAILSCALE_VARIANT" = "full" ] && [ "$TAILSCALE_INSTALL_STATUS" != "persistent" ]; then
+            echo "[$(date)] TAILSCALE_CRON: 错误 - full 变体仅支持持久安装，当前模式($TAILSCALE_INSTALL_STATUS)无法自动更新" >> "$CRON_LOG"
+            return 1
+        fi
         case "$TAILSCALE_INSTALL_STATUS" in
             temp)
                 temp_install "" "true" >> "$CRON_LOG" 2>&1 || update_rc=$?
@@ -1963,9 +2170,9 @@ cron_check_update() {
                 ;;
         esac
         if [ "$update_rc" = "0" ]; then
-            echo "[$(date)] TAILSCALE_CRON: 更新完成(模式=$TAILSCALE_INSTALL_STATUS)" >> "$CRON_LOG"
+            echo "[$(date)] TAILSCALE_CRON: 更新完成(模式=$TAILSCALE_INSTALL_STATUS, variant=$TAILSCALE_VARIANT)" >> "$CRON_LOG"
         else
-            echo "[$(date)] TAILSCALE_CRON: 更新失败(rc=$update_rc, 模式=$TAILSCALE_INSTALL_STATUS)" >> "$CRON_LOG"
+            echo "[$(date)] TAILSCALE_CRON: 更新失败(rc=$update_rc, 模式=$TAILSCALE_INSTALL_STATUS, variant=$TAILSCALE_VARIANT)" >> "$CRON_LOG"
         fi
         return "$update_rc"
     fi
@@ -2238,8 +2445,8 @@ init() {
     local show_init_progress_bar=$1
     local change_dns=$2
 
-    local functions="check_package_manager check_device_target check_tailscale_install_status check_device_memory check_device_storage test_proxy get_tailscale_info"
-    local function_count=7
+    local functions="check_package_manager check_device_target check_tailscale_install_status auto_select_installed_variant check_device_memory check_device_storage test_proxy get_tailscale_info"
+    local function_count=8
     local total=$function_count
     local progress=0
 
@@ -2319,6 +2526,7 @@ show_info() {
             echo "     - 二进制路径: ${binary_info_path}"
         fi
         echo "     - 版本: $TAILSCALE_LOCAL_VERSION"
+        echo "     - 构建版本: ${TAILSCALE_LOCAL_VARIANT:-未知}"
     elif [ "$TAILSCALE_INSTALL_STATUS" = "unknown" ]; then
         echo "     - 安装状态: 异常"
         echo "     - 安装模式: 未知(存在tailscale文件, 但tailscale运行异常)"
@@ -2332,11 +2540,18 @@ show_info() {
 
     echo "   "
     echo "   最新Tailscale信息："
+    echo "     - 目标版本: $TAILSCALE_VARIANT"
     echo "     - 版本: $TAILSCALE_LATEST_VERSION"
-    echo "     - 文件大小: $TAILSCALE_FILE_SIZE M"
+    if [ "$TAILSCALE_VARIANT" = "full" ]; then
+        echo "     - 安装占用: 约 27-30 M (下载包 ~11 M)"
+    else
+        echo "     - 文件大小: $TAILSCALE_FILE_SIZE M"
+    fi
     if [ "$IS_TAILSCALE_INSTALLED" = "true" ]; then
         if [ "$TAILSCALE_LATEST_VERSION" != "$TAILSCALE_LOCAL_VERSION" ]; then
             echo "     - 有新版本可用, 您可以选择更新"
+        elif [ -n "$TAILSCALE_LOCAL_VARIANT" ] && [ "$TAILSCALE_LOCAL_VARIANT" != "$TAILSCALE_VARIANT" ]; then
+            echo "     - 目标版本($TAILSCALE_VARIANT)与当前($TAILSCALE_LOCAL_VARIANT)不同, 可选择更新切换"
         else
             echo "     - 已是最新版本"
         fi
@@ -2349,18 +2564,26 @@ show_info() {
     else
         echo "     - 持久安装：不可用"
     fi
-    if [ "$TAILSCALE_TEMP_INSTALLABLE" = "true" ]; then
-        echo "     - 临时安装：可用"
+    if [ "$TAILSCALE_VARIANT" = "full" ]; then
+        echo "     - 临时安装：不可用(Full仅提供安装包)"
+        echo "     - 二进制安装：不可用(Full仅提供安装包)"
     else
-        echo "     - 临时安装：不可用"
-    fi
-    if [ "$TAILSCALE_BINARY_INSTALLABLE" = "true" ] || [ -n "$PACKAGE_MANAGER" ]; then
-        echo "     - 二进制安装：可用"
-    else
-        echo "     - 二进制安装：可用(需手动安装依赖)"
+        if [ "$TAILSCALE_TEMP_INSTALLABLE" = "true" ]; then
+            echo "     - 临时安装：可用"
+        else
+            echo "     - 临时安装：不可用"
+        fi
+        if [ "$TAILSCALE_BINARY_INSTALLABLE" = "true" ] || [ -n "$PACKAGE_MANAGER" ]; then
+            echo "     - 二进制安装：可用"
+        else
+            echo "     - 二进制安装：可用(需手动安装依赖)"
+        fi
     fi
     if [ "$DEVICE_MEM_FREE" -lt 60 ]; then
         echo "     - 设备可用运行内存过低, Tailscale将：可能无法正常运行"
+        if [ "$TAILSCALE_VARIANT" = "standard" ]; then
+            echo "     - 建议：可切换至 tiny（低内存精简版）或 full（闪存充裕时）"
+        fi
     elif [ "$DEVICE_MEM_FREE" -lt 120 ]; then
         echo "     - 设备可用运行内存较低, Tailscale将：可能运行卡顿"
     fi
@@ -2433,6 +2656,53 @@ binary_install_menu() {
 }
 
 
+# 函数：选择构建版本菜单
+select_variant_menu() {
+    echo ""
+    echo "┌──────────────────── 选择构建版本 ────────────────────┐"
+    echo "│ 当前目标版本: ${TAILSCALE_VARIANT}"
+    echo "│   1). standard  默认标准版 (UPX, 安装 ~7.6M, 全功能)"
+    echo "│   2). tiny      极限精简版 (UPX, 安装 ~4.7M, 仅核心路由, 低内存推荐)"
+    echo "│   3). full      无压缩完整版 (No UPX, 安装 ~27-30M, 不可回收内存最低, 仅安装包)"
+    echo "└──────────────────────────────────────────────────────┘"
+    echo ""
+    read -r -p "请选择版本 (1-3, 回车取消): " v_choice
+    v_choice="$(printf '%s' "$v_choice" | tr -d '[:space:]')"
+    local new_variant=""
+    case "$v_choice" in
+        1) new_variant="standard" ;;
+        2) new_variant="tiny" ;;
+        3) new_variant="full" ;;
+        "")
+            echo "[INFO]: 已取消切换构建版本"
+            return 0
+            ;;
+        *)
+            echo "[WARNING]: 无效选项 '$v_choice'"
+            return 1
+            ;;
+    esac
+    if [ "$new_variant" = "$TAILSCALE_VARIANT" ]; then
+        echo "[INFO]: 当前已是 $TAILSCALE_VARIANT 版本"
+        return 0
+    fi
+    local old_variant="$TAILSCALE_VARIANT"
+    local old_explicit="$VARIANT_EXPLICIT"
+    local old_url="$AVAILABLE_URL_HEAD"
+    set_variant "$new_variant" || return 1
+    if ! test_proxy "true"; then
+        echo "[WARNING]: 目标版本 $new_variant 软件源暂不可达，已恢复为 $old_variant"
+        set_variant "$old_variant"
+        AVAILABLE_URL_HEAD="$old_url"
+        VARIANT_EXPLICIT="$old_explicit"
+        return 1
+    fi
+    VARIANT_EXPLICIT="true"
+    echo "[INFO]: 已切换目标版本为: $TAILSCALE_VARIANT (${ACTIVE_REPO})"
+    get_tailscale_info
+    show_info
+}
+
 option_menu() {
     # 显示菜单并获取用户输入
     while true; do
@@ -2444,10 +2714,22 @@ option_menu() {
         menu_operations="show_info"
         option_index=$((option_index + 1))
 
-        if [ "$IS_TAILSCALE_INSTALLED" = "true" ] && [ "$TAILSCALE_LATEST_VERSION" != "$TAILSCALE_LOCAL_VERSION" ]; then
-            menu_items="$menu_items $option_index).更新"
-            menu_operations="$menu_operations update"
-            option_index=$((option_index + 1))
+        menu_items="$menu_items $option_index).切换构建版本(当前:${TAILSCALE_VARIANT})"
+        menu_operations="$menu_operations select_variant_menu"
+        option_index=$((option_index + 1))
+
+        if [ "$IS_TAILSCALE_INSTALLED" = "true" ]; then
+            if [ "$TAILSCALE_VARIANT" = "full" ] && [ "$TAILSCALE_PERSISTENT_INSTALLABLE" != "true" ]; then
+                :
+            elif [ -n "$TAILSCALE_LOCAL_VARIANT" ] && [ "$TAILSCALE_LOCAL_VARIANT" != "$TAILSCALE_VARIANT" ]; then
+                menu_items="$menu_items $option_index).更新/切换至${TAILSCALE_VARIANT}"
+                menu_operations="$menu_operations update"
+                option_index=$((option_index + 1))
+            elif [ "$TAILSCALE_LATEST_VERSION" != "$TAILSCALE_LOCAL_VERSION" ]; then
+                menu_items="$menu_items $option_index).更新"
+                menu_operations="$menu_operations update"
+                option_index=$((option_index + 1))
+            fi
         fi
 
         if [ "$IS_TAILSCALE_INSTALLED" = "true" ]; then
@@ -2474,26 +2756,26 @@ option_menu() {
             option_index=$((option_index + 1))
         fi
 
-        if [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ]; then
+        if [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ] && [ "$TAILSCALE_VARIANT" != "full" ]; then
             menu_items="$menu_items $option_index).切换至临时安装"
             menu_operations="$menu_operations persistent_to_temp"
             option_index=$((option_index + 1))
         fi
 
-        if [ "$IS_TAILSCALE_INSTALLED" = "false" ]; then
+        if [ "$IS_TAILSCALE_INSTALLED" = "false" ] && [ "$TAILSCALE_VARIANT" != "full" ]; then
             menu_items="$menu_items $option_index).临时安装"
             menu_operations="$menu_operations temp_install"
             option_index=$((option_index + 1))
         fi
 
         # 二进制安装选项
-        if [ "$TAILSCALE_INSTALL_STATUS" = "temp" ] || [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ]; then
+        if { [ "$TAILSCALE_INSTALL_STATUS" = "temp" ] || [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ]; } && [ "$TAILSCALE_VARIANT" != "full" ]; then
             menu_items="$menu_items $option_index).切换至二进制安装"
             menu_operations="$menu_operations ${TAILSCALE_INSTALL_STATUS}_to_binary"
             option_index=$((option_index + 1))
         fi
 
-        if [ "$IS_TAILSCALE_INSTALLED" = "false" ]; then
+        if [ "$IS_TAILSCALE_INSTALLED" = "false" ] && [ "$TAILSCALE_VARIANT" != "full" ]; then
             menu_items="$menu_items $option_index).二进制安装"
             menu_operations="$menu_operations binary_install_menu"
             option_index=$((option_index + 1))
@@ -2505,9 +2787,11 @@ option_menu() {
                 menu_operations="$menu_operations binary_to_persistent"
                 option_index=$((option_index + 1))
             fi
-            menu_items="$menu_items $option_index).切换至临时安装"
-            menu_operations="$menu_operations binary_to_temp"
-            option_index=$((option_index + 1))
+            if [ "$TAILSCALE_VARIANT" != "full" ]; then
+                menu_items="$menu_items $option_index).切换至临时安装"
+                menu_operations="$menu_operations binary_to_temp"
+                option_index=$((option_index + 1))
+            fi
         fi
 
         # Cron 自动更新选项
@@ -2547,12 +2831,13 @@ option_menu() {
         done
         echo ""
 
-        read -n 1 -p "│ 请输入选项(1 ~ $option_index): " choice
+        read -r -p "│ 请输入选项(1 ~ $option_index): " choice
+        choice="$(printf '%s' "$choice" | tr -d '[:space:]')"
         echo ""
         echo ""
 
-        # 判断输入是否合法（先校验为单个数字, 避免空输入/字母触发 test 报错）
-        if echo "$choice" | grep -q '^[0-9]$' && [ "$choice" -ge 1 ] && [ "$choice" -le "$option_index" ]; then
+        # 判断输入是否合法（先校验为纯数字, 避免空输入/字母触发 test 报错）
+        if echo "$choice" | grep -q '^[0-9][0-9]*$' && [ "$choice" -ge 1 ] && [ "$choice" -le "$option_index" ]; then
             operation_index=1
             for operation in $menu_operations; do
                 if [ "$operation_index" = "$choice" ]; then
@@ -2587,6 +2872,8 @@ show_help() {
     echo "                                Unified mode selector"
     echo ""
     echo "  Install options:"
+    echo "      --variant <standard|tiny|full>"
+    echo "                                Build variant (default: standard; full is persistent-only)"
     echo "      --install-path <path>     Custom install path for binary mode"
     echo "      --custom-proxy            Use a custom GitHub proxy"
     echo ""
@@ -2603,6 +2890,8 @@ show_help() {
     echo "      $0 --bin-install /mnt/usb                  # Binary mode, USB path"
     echo "      $0 --mode binary /mnt/usb --yes            # Same, no confirmations"
     echo "      $0 --persistent-install --yes               # Silent persistent install"
+    echo "      $0 --variant tiny --persistent-install --yes  # Silent tiny variant install"
+    echo "      $0 --variant full --persistent-install --yes  # Silent full variant install"
     echo "      $0 --uninstall --yes                        # Silent uninstall"
     echo "      $0 --temp-install                           # Temp install"
     echo "      $0 --cron-setup daily                       # Check daily at 4am"
@@ -2631,6 +2920,18 @@ CRON_REMOVE="false"
 CRON_SETUP_INTERVAL="daily"
 prev_arg=""
 for arg in "$@"; do
+    if [ "$prev_arg" = "--variant" ]; then
+        case "$arg" in
+            ''|-*)
+                echo "[ERROR]: --variant requires a value (standard, tiny, or full)" >&2
+                exit 1
+                ;;
+        esac
+        set_variant "$arg" || exit 1
+        VARIANT_EXPLICIT="true"
+        prev_arg=""
+        continue
+    fi
     case $arg in
     --help)
         show_help
@@ -2653,6 +2954,14 @@ for arg in "$@"; do
         ;;
     --install-path)
         # 此参数在后续循环中处理
+        ;;
+    --variant)
+        next_is_path=false
+        ;;
+    --variant=*)
+        set_variant "${arg#--variant=}" || exit 1
+        VARIANT_EXPLICIT="true"
+        next_is_path=false
         ;;
     --mode)
         # 此参数在后续循环中处理
@@ -2695,8 +3004,9 @@ for arg in "$@"; do
                 echo "[INFO]: 您自定义的代理是: $custom_proxy"
                 read -n 1 -p "您确定使用该代理吗? (y/N): " choise
                 if [ "$choise" == "y" ] || [ "$choise" == "Y" ]; then
+                    CUSTOM_PROXY_BASE="${custom_proxy%/}"
                     USE_CUSTOM_PROXY="true"
-                    PROXYS="$custom_proxy/${URL_HEAD}"
+                    set_variant "$TAILSCALE_VARIANT"
                     break 2
                 else
                     break
@@ -2763,6 +3073,16 @@ if [ "$prev_arg" = "--install-path" ]; then
     exit 1
 fi
 
+if [ "$prev_arg" = "--variant" ]; then
+    echo "[ERROR]: --variant requires a value (standard, tiny, or full)" >&2
+    exit 1
+fi
+
+if [ "$TAILSCALE_VARIANT" = "full" ] && { [ "$TMP_INSTALL" = "true" ] || [ "$BIN_INSTALL" = "true" ] || [ "$DOWNLOAD_ONLY" = "true" ]; }; then
+    echo "[ERROR]: full 变体仅提供 .ipk/.apk 安装包，不支持 --temp-install / --bin-install / --download-only；请改用 --persistent-install 或指定 --variant standard / tiny" >&2
+    exit 1
+fi
+
 # 安装模式互斥检查
 _mode_count=0
 [ "$TMP_INSTALL" = "true" ] && _mode_count=$((_mode_count + 1))
@@ -2776,6 +3096,8 @@ fi
 if [ "$DOWNLOAD_ONLY" = "true" ]; then
     check_package_manager
     check_device_target
+    check_tailscale_install_status
+    auto_select_installed_variant
     test_proxy
     get_tailscale_info
     temp_download_only
@@ -2786,6 +3108,7 @@ if [ "$TMP_INSTALL" = "true" ]; then
     check_package_manager
     check_device_target
     check_tailscale_install_status
+    auto_select_installed_variant
     test_proxy
     get_tailscale_info
     if [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ] || [ "$TAILSCALE_INSTALL_STATUS" = "binary" ]; then
@@ -2801,6 +3124,7 @@ if [ "$PERSISTENT_INSTALL" = "true" ]; then
     check_package_manager
     check_device_target
     check_tailscale_install_status
+    auto_select_installed_variant
     test_proxy
     get_tailscale_info
     if [ "$TAILSCALE_INSTALL_STATUS" = "temp" ] || [ "$TAILSCALE_INSTALL_STATUS" = "binary" ]; then
@@ -2816,6 +3140,7 @@ if [ "$BIN_INSTALL" = "true" ]; then
     check_package_manager
     check_device_target
     check_tailscale_install_status
+    auto_select_installed_variant
     test_proxy
     get_tailscale_info
     if [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ] || [ "$TAILSCALE_INSTALL_STATUS" = "temp" ]; then
@@ -2831,6 +3156,7 @@ if [ "$UPDATE_MODE" = "true" ]; then
     check_package_manager
     check_device_target
     check_tailscale_install_status
+    auto_select_installed_variant
     test_proxy
     get_tailscale_info
     update
@@ -2853,6 +3179,7 @@ if [ "$CRON_CHECK" = "true" ]; then
     check_package_manager
     check_device_target
     check_tailscale_install_status
+    auto_select_installed_variant
     test_proxy
     get_tailscale_info
     cron_check_update

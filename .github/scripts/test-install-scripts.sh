@@ -25,7 +25,7 @@ expect_fail() {
 for script in install.sh install_en.sh; do
     echo "==> $script"
     help="$(sh "$script" --help)"
-    for option in --persistent-install --temp-install --bin-install --mode --cron-setup --uninstall; do
+    for option in --persistent-install --temp-install --bin-install --mode --variant --cron-setup --uninstall; do
         case "$help" in
             *"$option"*) ;;
             *) fail "$script --help does not mention $option" ;;
@@ -37,6 +37,16 @@ for script in install.sh install_en.sh; do
     expect_fail "$script" --temp-install --persistent-install
     expect_fail "$script" --mode bogus
     expect_fail "$script" --install-path
+    expect_fail "$script" --variant
+    expect_fail "$script" --variant --yes
+    expect_fail "$script" --variant --persistent-install
+    expect_fail "$script" --variant=
+    expect_fail "$script" --variant bogus
+    expect_fail "$script" --variant=bogus
+    expect_fail "$script" --variant full --temp-install
+    expect_fail "$script" --variant full --bin-install
+    expect_fail "$script" --variant full --mode temp
+    expect_fail "$script" --variant full --mode binary
 done
 
 # --custom-proxy is Chinese-only and needs a terminal; non-interactive runs
@@ -73,6 +83,18 @@ if command -v docker >/dev/null 2>&1; then
             fi
             if sh "/repo/$s" --mode bogus >/dev/null 2>&1; then
                 echo "FAIL: $s accepted an invalid mode under busybox" >&2
+                exit 1
+            fi
+            if sh "/repo/$s" --variant bogus >/dev/null 2>&1; then
+                echo "FAIL: $s accepted an invalid variant under busybox" >&2
+                exit 1
+            fi
+            if sh "/repo/$s" --variant --yes >/dev/null 2>&1; then
+                echo "FAIL: $s accepted missing --variant value before --yes under busybox" >&2
+                exit 1
+            fi
+            if sh "/repo/$s" --variant full --temp-install >/dev/null 2>&1; then
+                echo "FAIL: $s accepted full + temp-install under busybox" >&2
                 exit 1
             fi
         done
