@@ -65,6 +65,7 @@ jobs:
       upx_ver: ${{ steps.check_upx.outputs.upx_ver }}
       go_version: ${{ steps.check_go.outputs.go_version }}
       ts_source: ${{ steps.check_go.outputs.ts_source }}
+      platforms: ${{ steps.validate_inputs.outputs.platforms }}
     steps:
       # ----------------- UPX -----------------
       - name: Check Latest UPX Version
@@ -120,6 +121,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Validate workflow inputs
+        id: validate_inputs
         env:
           INPUT_VARIANTS: ${{ inputs.variants || 'standard tiny full' }}
           INPUT_PLATFORMS: ${{ inputs.platforms }}
@@ -136,10 +138,10 @@ jobs:
             esac
           done
 
-          if [ -n "$INPUT_PLATFORMS" ]; then
-            python3 - <<'PY'
+          python3 - <<'PY'
           import json, os, sys
-          allowed = {
+
+          default_platforms = [
               "aarch64_cortex-a53", "aarch64_cortex-a72", "aarch64_cortex-a76", "aarch64_generic",
               "arm_arm1176jzf-s_vfp", "arm_arm926ej-s", "arm_cortex-a15_neon-vfpv4",
               "arm_cortex-a5_vfpv4", "arm_cortex-a7", "arm_cortex-a7_neon-vfpv4",
@@ -150,22 +152,30 @@ jobs:
               "mips_24kc", "mips_4kec", "mips_mips32", "mipsel_24kc",
               "mipsel_24kc_24kf", "mipsel_74kc", "mipsel_mips32",
               "riscv64_riscv64", "x86_64", "riscv64_generic",
-          }
-          try:
-              platforms = json.loads(os.environ["INPUT_PLATFORMS"])
-          except Exception as exc:
-              print(f"Error: invalid platforms JSON: {exc}", file=sys.stderr)
-              sys.exit(1)
-          if not isinstance(platforms, list) or not platforms:
-              print("Error: platforms must be a non-empty JSON array", file=sys.stderr)
-              sys.exit(1)
-          for p in platforms:
-              if not isinstance(p, str) or p not in allowed:
-                  print(f"Error: unsupported platform {p!r}", file=sys.stderr)
+          ]
+          allowed = set(default_platforms)
+
+          raw = os.environ.get("INPUT_PLATFORMS", "").strip()
+          if not raw:
+              selected = default_platforms
+          else:
+              try:
+                  selected = json.loads(raw)
+              except Exception as exc:
+                  print(f"Error: invalid platforms JSON: {exc}", file=sys.stderr)
                   sys.exit(1)
-          print(f"Validated {len(platforms)} platform(s)")
+              if not isinstance(selected, list) or not selected:
+                  print("Error: platforms must be a non-empty JSON array", file=sys.stderr)
+                  sys.exit(1)
+              for p in selected:
+                  if not isinstance(p, str) or p not in allowed:
+                      print(f"Error: unsupported platform {p!r}", file=sys.stderr)
+                      sys.exit(1)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"platforms={json.dumps(selected, separators=(',', ':'))}\n")
+          print(f"Validated {len(selected)} platform(s)")
           PY
-          fi
 
       - name: Read Tailscale Go version
         id: check_go
@@ -261,9 +271,8 @@ jobs:
     needs: prepare
     strategy:
       matrix:
-        # Defaults to every platform. Reusable-workflow callers can pass a
-        # JSON array such as '["x86_64"]' for a fast smoke build.
-        platform: ${{ fromJSON(inputs.platforms || '["aarch64_cortex-a53","aarch64_cortex-a72","aarch64_cortex-a76","aarch64_generic","arm_arm1176jzf-s_vfp","arm_arm926ej-s","arm_cortex-a15_neon-vfpv4","arm_cortex-a5_vfpv4","arm_cortex-a7","arm_cortex-a7_neon-vfpv4","arm_cortex-a7_vfpv4","arm_cortex-a8_vfpv3","arm_cortex-a9","arm_cortex-a9_neon","arm_cortex-a9_vfpv3-d16","arm_fa526","arm_xscale","i386_pentium-mmx","i386_pentium4","loongarch64_generic","mips64_mips64r2","mips64_octeonplus","mips64el_mips64r2","mips_24kc","mips_4kec","mips_mips32","mipsel_24kc","mipsel_24kc_24kf","mipsel_74kc","mipsel_mips32","riscv64_riscv64","x86_64","riscv64_generic"]') }}
+        # Resolved and validated in prepare.validate_inputs (single platform list).
+        platform: ${{ fromJSON(needs.prepare.outputs.platforms) }}
       fail-fast: true
 
     steps:
