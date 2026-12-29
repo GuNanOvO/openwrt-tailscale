@@ -407,112 +407,97 @@ jobs:
       - name: Prepare Release Files and Generate Markdown
         id: generate_release_markdown
         run: |
+          set -euo pipefail
           echo "Renaming packages across variants to avoid conflicts..."
 
-          build_table() {
-            local variant="$1"
-            local prefix="$2"
-            local rows=""
+          base_url="https://github.com/${REPO_SMALL_OWNER}/${REPO_SMALL_NAME}/releases/download/${RELEASE_TAG}"
 
-            for arch_dir in "${{ env.ARTIFACT_DIR }}"/*/; do
-              [ -d "$arch_dir" ] || continue
-              local arch vdir ipk_old apk_old ipk_new apk_new ipk_link apk_link
-              arch=$(basename "$arch_dir")
-              vdir="${arch_dir}/${variant}"
-              [ -d "$vdir" ] || continue
+          format_variant_cell() {
+            local arch_dir="$1"
+            local arch="$2"
+            local variant="$3"
+            local prefix="$4"
+            local vdir="${arch_dir%/}/${variant}"
+            local ipk_old="${vdir}/tailscale-${RELEASE_VERSION}-r${RELEASE}.ipk"
+            local apk_old="${vdir}/tailscale-${RELEASE_VERSION}-r${RELEASE}.apk"
+            local ipk_name="${prefix}_${RELEASE_VERSION}_${arch}.ipk"
+            local apk_name="${prefix}_${RELEASE_VERSION}_${arch}.apk"
+            local ipk_link="—"
+            local apk_link="—"
 
-              ipk_old="$vdir/tailscale-${{ env.RELEASE_VERSION }}-r${{ env.RELEASE }}.ipk"
-              apk_old="$vdir/tailscale-${{ env.RELEASE_VERSION }}-r${{ env.RELEASE }}.apk"
-
-              ipk_new="$vdir/${prefix}_${{ env.RELEASE_VERSION }}_${arch}.ipk"
-              apk_new="$vdir/${prefix}_${{ env.RELEASE_VERSION }}_${arch}.apk"
-
+            if [ -d "$vdir" ]; then
               if [ -f "$ipk_old" ]; then
-                mv "$ipk_old" "$ipk_new"
-                ipk_link="[$(basename "$ipk_new")](https://github.com/${{ env.REPO_SMALL_OWNER }}/${{ env.REPO_SMALL_NAME }}/releases/download/${{ env.RELEASE_TAG }}/$(basename "$ipk_new"))"
-              else
-                ipk_link="N/A"
+                mv "$ipk_old" "${vdir}/${ipk_name}"
+                ipk_link="[IPK](${base_url}/${ipk_name})"
               fi
-
               if [ -f "$apk_old" ]; then
-                mv "$apk_old" "$apk_new"
-                apk_link="[$(basename "$apk_new")](https://github.com/${{ env.REPO_SMALL_OWNER }}/${{ env.REPO_SMALL_NAME }}/releases/download/${{ env.RELEASE_TAG }}/$(basename "$apk_new"))"
-              else
-                apk_link="N/A"
+                mv "$apk_old" "${vdir}/${apk_name}"
+                apk_link="[APK](${base_url}/${apk_name})"
               fi
+            fi
 
-              rows="${rows}\n| ${arch} | ${ipk_link} | ${apk_link} |"
-            done
-
-            printf '| Target Platform / 目标平台 | IPK Package (OpenWrt) | APK Package (Next-Gen) |\n|:--- |:--- |:--- |%s' "$rows"
+            if [ "$ipk_link" = "—" ] && [ "$apk_link" = "—" ]; then
+              printf '%s' "—"
+            else
+              printf '%s · %s' "$ipk_link" "$apk_link"
+            fi
           }
 
-          table_standard="$(build_table "standard" "tailscale")"
-          table_tiny="$(build_table "tiny" "tailscale-tiny")"
-          table_full="$(build_table "full" "tailscale-full")"
+          table_rows=""
+          for arch_dir in "${ARTIFACT_DIR}"/*/; do
+            [ -d "$arch_dir" ] || continue
+            arch=$(basename "$arch_dir")
+            std_cell="$(format_variant_cell "$arch_dir" "$arch" "standard" "tailscale")"
+            tiny_cell="$(format_variant_cell "$arch_dir" "$arch" "tiny" "tailscale-tiny")"
+            full_cell="$(format_variant_cell "$arch_dir" "$arch" "full" "tailscale-full")"
+            table_rows="${table_rows}| \`${arch}\` | ${std_cell} | ${tiny_cell} | ${full_cell} |\n"
+          done
 
-          release_body="
-          ## Smaller Tailscale / 更小的Tailscale
-          #### Version / 版本 : ${{ env.RELEASE_TAG }}
-          #### Build Date / 构建日期 : ${{ env.BUILD_DATE }}
-          #### Upstream Changelog / 上游更新日志 : [https://tailscale.com/changelog](https://tailscale.com/changelog)
+          {
+            echo "release_body<<RELEASE_BODY_EOF"
+            cat <<EOF
+          ## Smaller Tailscale / 更小的 Tailscale
+          - **Version / 版本**: ${RELEASE_TAG}
+          - **Build Date / 构建日期**: ${BUILD_DATE}
+          - **Upstream Changelog / 上游更新日志**: [https://tailscale.com/changelog](https://tailscale.com/changelog)
+          - **Docs & Package Browser / 文档与软件包浏览器**: [中文站](https://gunanovo.github.io/openwrt-tailscale/zh/packages) · [English](https://gunanovo.github.io/openwrt-tailscale/en/packages) · [Variant Guide / 版本对比](https://gunanovo.github.io/openwrt-tailscale/zh/guide/variants)
+
           ---
 
-          #### 本项目提供三种 OpenWrt 构建变体，使用官方 SDK 编译：
-          - **Standard（标准版，UPX）**：移除非 OpenWrt 特性并经 UPX 压缩，适合大多数路由器。
-          - **Tiny（极限精简版，UPX）**：仅保留基础连通、子网路由、Exit Node 与 MagicDNS，大幅降低低内存设备占用。
-          - **Full（完整无压缩版，No UPX）**：与 Standard 功能集一致但不使用 UPX 压缩，适合大闪存设备或希望避免 UPX 匿名内存常驻的场景。
+          ### Build Variants / 构建版本
 
-          #### Three OpenWrt build variants compiled with the official SDK:
-          - **Standard (UPX)**: OpenWrt feature set with UPX compression for general routers.
-          - **Tiny (UPX)**: Minimal feature set (basic connectivity, subnet router, exit node, MagicDNS) for low-memory devices.
-          - **Full (No UPX)**: Same feature set as Standard without UPX compression for ample-flash devices or lower non-reclaimable RAM.
+          - **Standard (UPX)**：OpenWrt 完整功能集 + UPX 压缩（安装 ~7.6 MB），适合大多数路由器。
+          - **Tiny (Low RAM, UPX)**：仅保留基础连通、子网路由、Exit Node 与 MagicDNS（安装 ~4.7 MB，低内存/小闪存首选）。
+          - **Full (No UPX)**：与 Standard 功能一致但不做 UPX 压缩（安装 ~27–30 MB / 下载 ~11 MB，不可回收内存最低）。
 
-          #### Architecture Check / 架构查询
-          Openwrt 24.10 or earlier / 或更早版本：:
-          \`\`\`bash
-          opkg print-architecture | awk 'NF==3 && \$3~/^[0-9]+$/ {print \$2}' | tail -1
-          \`\`\`
+          EOF
+            cat <<'STATIC_EOF'
+          ### Architecture Check / 架构查询
 
-          Openwrt 25.12 or later / 或更高版本：:
-          \`\`\`bash
+          OpenWrt 24.10 or earlier / 或更早版本：
+          ```bash
+          opkg print-architecture | awk 'NF==3 && $3~/^[0-9]+$/ {print $2}' | tail -1
+          ```
+
+          OpenWrt 25.12 or later / 或更高版本：
+          ```bash
           cat /etc/apk/arch
-          \`\`\`
+          ```
+
           ---
 
-          #### Download Links / 下载清单
+          ### Download List / 下载清单
+
           > [!IMPORTANT]
-          > 请根据设备架构与openwrt版本选择对应的安装包。
-          > OpenWrt 24.10或更早版本请使用 .ipk 包，OpenWrt 25.12或更高版本请使用 .apk 包。
-          >
-          > Please select the correct package for your device architecture.
-          > Use .ipk for OpenWrt 24.10 or earlier, and .apk for OpenWrt 25.12 or later.
+          > OpenWrt 24.10 及更早版本请下载 **IPK**，OpenWrt 25.12 及更高版本请下载 **APK**。
+          > Use **IPK** for OpenWrt 24.10 or earlier, and **APK** for OpenWrt 25.12 or later.
 
-          <details open>
-          <summary>Standard (UPX) — Package List / 标准版文件列表</summary>
-
-          ${table_standard}
-
-          </details>
-
-          <details>
-          <summary>Tiny (Low Memory, UPX) — Package List / 极限精简版文件列表</summary>
-
-          ${table_tiny}
-
-          </details>
-
-          <details>
-          <summary>Full (No UPX) — Package List / 无压缩完整版文件列表</summary>
-
-          ${table_full}
-
-          </details>
-          "
-
-          echo "release_body<<EOF" >> $GITHUB_OUTPUT
-          echo -e "${release_body}" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          | Target Platform / 目标平台 | Standard (UPX) | Tiny (Low RAM) | Full (No UPX) |
+          |:--- |:---:|:---:|:---:|
+          STATIC_EOF
+            printf '%b' "$table_rows"
+            echo "RELEASE_BODY_EOF"
+          } >> "$GITHUB_OUTPUT"
 
       # PUBLISH RELEASE
 
