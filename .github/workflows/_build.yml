@@ -119,6 +119,54 @@ jobs:
           sparse-checkout: package/tailscale
           sparse-checkout-cone-mode: false
 
+      - name: Validate workflow inputs
+        env:
+          INPUT_VARIANTS: ${{ inputs.variants || 'standard tiny full' }}
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          set -euo pipefail
+          test -n "$INPUT_VARIANTS"
+          for variant in $INPUT_VARIANTS; do
+            case "$variant" in
+              standard|tiny|full) ;;
+              *)
+                echo "Error: invalid variant '$variant' (expected standard, tiny, or full)" >&2
+                exit 1
+                ;;
+            esac
+          done
+
+          if [ -n "$INPUT_PLATFORMS" ]; then
+            python3 - <<'PY'
+          import json, os, sys
+          allowed = {
+              "aarch64_cortex-a53", "aarch64_cortex-a72", "aarch64_cortex-a76", "aarch64_generic",
+              "arm_arm1176jzf-s_vfp", "arm_arm926ej-s", "arm_cortex-a15_neon-vfpv4",
+              "arm_cortex-a5_vfpv4", "arm_cortex-a7", "arm_cortex-a7_neon-vfpv4",
+              "arm_cortex-a7_vfpv4", "arm_cortex-a8_vfpv3", "arm_cortex-a9",
+              "arm_cortex-a9_neon", "arm_cortex-a9_vfpv3-d16", "arm_fa526", "arm_xscale",
+              "i386_pentium-mmx", "i386_pentium4", "loongarch64_generic",
+              "mips64_mips64r2", "mips64_octeonplus", "mips64el_mips64r2",
+              "mips_24kc", "mips_4kec", "mips_mips32", "mipsel_24kc",
+              "mipsel_24kc_24kf", "mipsel_74kc", "mipsel_mips32",
+              "riscv64_riscv64", "x86_64", "riscv64_generic",
+          }
+          try:
+              platforms = json.loads(os.environ["INPUT_PLATFORMS"])
+          except Exception as exc:
+              print(f"Error: invalid platforms JSON: {exc}", file=sys.stderr)
+              sys.exit(1)
+          if not isinstance(platforms, list) or not platforms:
+              print("Error: platforms must be a non-empty JSON array", file=sys.stderr)
+              sys.exit(1)
+          for p in platforms:
+              if not isinstance(p, str) or p not in allowed:
+                  print(f"Error: unsupported platform {p!r}", file=sys.stderr)
+                  sys.exit(1)
+          print(f"Validated {len(platforms)} platform(s)")
+          PY
+          fi
+
       - name: Read Tailscale Go version
         id: check_go
         run: |
@@ -129,7 +177,17 @@ jobs:
           test -n "$TS_SOURCE"
           TS_SOURCE_URL=$(make -sf "$MFILE" --eval='print:;@printf "%s\n" "$(PKG_SOURCE_URL)"' print)
           test -n "$TS_SOURCE_URL"
+          case "$TS_SOURCE_URL" in
+            https://codeload.github.com/tailscale/tailscale/*) ;;
+            *)
+              echo "Error: untrusted PKG_SOURCE_URL '$TS_SOURCE_URL'" >&2
+              exit 1
+              ;;
+          esac
+          TS_HASH=$(sed -n 's/^PKG_HASH:=//p' "$MFILE" | tr -d '[:space:]')
+          printf '%s' "$TS_HASH" | grep -Eq '^[0-9a-f]{64}$'
           curl -fsSL "$TS_SOURCE_URL" -o "$TS_SOURCE"
+          printf '%s  %s\n' "$TS_HASH" "$TS_SOURCE" | sha256sum -c -
           TOOLCHAIN_FILE=$(tar -tzf "$TS_SOURCE" | grep '/go.toolchain.version$' | head -1)
           test -n "$TOOLCHAIN_FILE"
           GO_VER=$(tar -xOf "$TS_SOURCE" "$TOOLCHAIN_FILE")
@@ -169,16 +227,19 @@ jobs:
           key: go-linux-amd64-${{ steps.check_go.outputs.go_version }}
 
       - name: Validate Tailscale featuretags
+        env:
+          TS_SOURCE: ${{ steps.check_go.outputs.ts_source }}
+          VARIANTS: ${{ inputs.variants || 'standard tiny full' }}
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          tar -xzf "${{ steps.check_go.outputs.ts_source }}" -C "$tmp"
+          tar -xzf "$TS_SOURCE" -C "$tmp"
           src_dir="$(find "$tmp" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
           test -d "$src_dir"
           export PATH="$(pwd)/go/bin:$PATH"
           export GOTOOLCHAIN=local
-          for variant in ${{ inputs.variants || 'standard tiny full' }}; do
+          for variant in $VARIANTS; do
             sh repo/package/tailscale/resolve-featuretags.sh "$src_dir" "$variant" "$tmp/tags.${variant}"
           done
 
@@ -236,6 +297,7 @@ jobs:
 
       - name: Prepare Build Scripts, Package Files, and Keys
         env:
+          SIGN_ENABLED: ${{ inputs.sign }}
           USIGN_SECRET_KEY_B64: ${{ secrets.USIGN_SECRET_KEY_B64 }}
           RSA_SECRET_KEY_B64: ${{ secrets.RSA_SECRET_KEY_B64 }}
         run: |
@@ -246,7 +308,7 @@ jobs:
           cp -r repo/package/tailscale/. tailscale/
 
           mkdir keys
-          if [ "${{ inputs.sign }}" = "true" ]; then
+          if [ "$SIGN_ENABLED" = "true" ]; then
             test -n "$USIGN_SECRET_KEY_B64"
             test -n "$RSA_SECRET_KEY_B64"
             echo "$USIGN_SECRET_KEY_B64" | base64 -d > keys/key-build.sec
@@ -271,19 +333,23 @@ jobs:
           key: go-linux-amd64-${{ needs.prepare.outputs.go_version }}
 
       - name: Pull OpenWRT 24.10 SDK Docker Image
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
-          if echo "${{ env.SKIP_TARGETS_24 }}" | grep -qw "${{ matrix.platform }}"; then
-            echo "Skipping pull of OpenWRT 24.10 SDK for ${{ matrix.platform }} due to unspported target."
+          if echo "$SKIP_TARGETS_24" | grep -qw "$PLATFORM"; then
+            echo "Skipping pull of OpenWRT 24.10 SDK for $PLATFORM due to unspported target."
           else
-            docker pull ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_IPK_SDK }}
+            docker pull "ghcr.io/openwrt/sdk:${PLATFORM}-V${OPENWRT_IPK_SDK}"
           fi
 
       - name: Pull OpenWRT 25.12 SDK Docker Image
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
-          if echo "${{ env.SKIP_TARGETS_25 }}" | grep -qw "${{ matrix.platform }}"; then
-            echo "Skipping pull of OpenWRT 25.12 SDK for ${{ matrix.platform }} due to unsupported target."
+          if echo "$SKIP_TARGETS_25" | grep -qw "$PLATFORM"; then
+            echo "Skipping pull of OpenWRT 25.12 SDK for $PLATFORM due to unsupported target."
           else
-            docker pull ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_APK_SDK }}
+            docker pull "ghcr.io/openwrt/sdk:${PLATFORM}-V${OPENWRT_APK_SDK}"
           fi
 
       # BUILD PACKAGES
@@ -291,7 +357,7 @@ jobs:
       - name: Prepare Directories and Permissions
         run: |
           mkdir -p bin
-          mkdir -p "${{ env.ARTIFACT_DIR }}"
+          mkdir -p "$ARTIFACT_DIR"
           chmod -R 777 bin || true
           echo "Directories prepared with permissions:"
           ls -la
@@ -305,9 +371,14 @@ jobs:
 
 
       - name: Build with OpenWRT 24.10 SDK Docker
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          TS_SOURCE: ${{ needs.prepare.outputs.ts_source }}
+          VARIANTS: ${{ inputs.variants || 'standard tiny full' }}
+          BUILD_VERSION: ${{ steps.get_build_version.outputs.version }}
         run: |
-          if echo "${{ env.SKIP_TARGETS_24 }}" | grep -qw "${{ matrix.platform }}"; then
-            echo "Skipping build with OpenWRT 24.10 SDK for ${{ matrix.platform }} due to unspported target."
+          if echo "$SKIP_TARGETS_24" | grep -qw "$PLATFORM"; then
+            echo "Skipping build with OpenWRT 24.10 SDK for $PLATFORM due to unspported target."
           else
             docker run --rm \
               -v "$(pwd)/bin:/builder/bin:z" \
@@ -316,19 +387,24 @@ jobs:
               -v "$(pwd)/keys:/builder/keys:ro,z" \
               -v "$(pwd)/upx:/builder/upx:ro,z" \
               -v "$(pwd)/go:/builder/go:ro,z" \
-              -v "$(pwd)/dl/${{ needs.prepare.outputs.ts_source }}:/builder/dl/${{ needs.prepare.outputs.ts_source }}:ro,z" \
+              -v "$(pwd)/dl/${TS_SOURCE}:/builder/dl/${TS_SOURCE}:ro,z" \
               -e TERM=xterm \
               -e FORCE=1 \
               -e SKIP_SIGNING="${SKIP_SIGNING}" \
-              -e TS_VARIANTS="${{ inputs.variants || 'standard tiny full' }}" \
-              ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_IPK_SDK }} \
-              bash /builder/build_scripts/build_ipk.sh "${{ steps.get_build_version.outputs.version }}" "${{ matrix.platform }}"
+              -e TS_VARIANTS="$VARIANTS" \
+              "ghcr.io/openwrt/sdk:${PLATFORM}-V${OPENWRT_IPK_SDK}" \
+              bash /builder/build_scripts/build_ipk.sh "$BUILD_VERSION" "$PLATFORM"
           fi
 
       - name: Build with OpenWRT 25.12 SDK Docker
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          TS_SOURCE: ${{ needs.prepare.outputs.ts_source }}
+          VARIANTS: ${{ inputs.variants || 'standard tiny full' }}
+          BUILD_VERSION: ${{ steps.get_build_version.outputs.version }}
         run: |
-          if echo "${{ env.SKIP_TARGETS_25 }}" | grep -qw "${{ matrix.platform }}"; then
-            echo "Skipping build with OpenWRT 25.12 SDK for ${{ matrix.platform }} due to unsupported target."
+          if echo "$SKIP_TARGETS_25" | grep -qw "$PLATFORM"; then
+            echo "Skipping build with OpenWRT 25.12 SDK for $PLATFORM due to unsupported target."
           else
             docker run --rm \
               -v "$(pwd)/bin:/builder/bin:z" \
@@ -337,24 +413,28 @@ jobs:
               -v "$(pwd)/keys:/builder/keys:ro,z" \
               -v "$(pwd)/upx:/builder/upx:ro,z" \
               -v "$(pwd)/go:/builder/go:ro,z" \
-              -v "$(pwd)/dl/${{ needs.prepare.outputs.ts_source }}:/builder/dl/${{ needs.prepare.outputs.ts_source }}:ro,z" \
+              -v "$(pwd)/dl/${TS_SOURCE}:/builder/dl/${TS_SOURCE}:ro,z" \
               -e TERM=xterm \
               -e FORCE=1 \
               -e SKIP_SIGNING="${SKIP_SIGNING}" \
-              -e TS_VARIANTS="${{ inputs.variants || 'standard tiny full' }}" \
-              ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_APK_SDK }} \
-              bash /builder/build_scripts/build_apk.sh "${{ steps.get_build_version.outputs.version }}" "${{ matrix.platform }}"
+              -e TS_VARIANTS="$VARIANTS" \
+              "ghcr.io/openwrt/sdk:${PLATFORM}-V${OPENWRT_APK_SDK}" \
+              bash /builder/build_scripts/build_apk.sh "$BUILD_VERSION" "$PLATFORM"
           fi
 
       - name: Verify signed APK index
+        env:
+          SIGN_ENABLED: ${{ inputs.sign }}
+          PLATFORM: ${{ matrix.platform }}
+          VARIANTS: ${{ inputs.variants || 'standard tiny full' }}
         run: |
           set -euo pipefail
-          if [ "${{ inputs.sign }}" != "true" ]; then
+          if [ "$SIGN_ENABLED" != "true" ]; then
             echo "Skipping APK signature verification for unsigned build"
             exit 0
           fi
-          if echo "${{ env.SKIP_TARGETS_25 }}" | grep -qw "${{ matrix.platform }}"; then
-            echo "Skipping APK signature verification for skipped target: ${{ matrix.platform }}"
+          if echo "$SKIP_TARGETS_25" | grep -qw "$PLATFORM"; then
+            echo "Skipping APK signature verification for skipped target: $PLATFORM"
             exit 0
           fi
           test -s repo/feed_template/key-build.rsa.pub
@@ -364,18 +444,18 @@ jobs:
           cp repo/feed_template/key-build.rsa.pub "$keys_dir/key-build.rsa.pub"
           chmod 755 "$keys_dir"
           chmod 644 "$keys_dir/key-build.rsa.pub"
-          for variant in ${{ inputs.variants || 'standard tiny full' }}; do
-            index="bin/variants/${variant}/${{ matrix.platform }}/packages.adb"
+          for variant in $VARIANTS; do
+            index="bin/variants/${variant}/${PLATFORM}/packages.adb"
             test -s "$index"
             docker run --rm \
               --network none \
               --read-only \
               --cap-drop ALL \
               --security-opt no-new-privileges \
-              -v "$(pwd)/bin/variants/${variant}/${{ matrix.platform }}:/art:ro" \
+              -v "$(pwd)/bin/variants/${variant}/${PLATFORM}:/art:ro" \
               -v "$keys_dir:/keys:ro" \
               --entrypoint /bin/sh \
-              ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_APK_SDK }} \
+              "ghcr.io/openwrt/sdk:${PLATFORM}-V${OPENWRT_APK_SDK}" \
               -c '/builder/staging_dir/host/bin/apk --keys-dir /keys verify /art/packages.adb'
           done
 
@@ -390,15 +470,19 @@ jobs:
 
       - name: Collect Build Artifacts
         env:
-          artifacts_common: "Packages Packages.gz Packages.sig packages.adb tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.ipk tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.apk"
+          PLATFORM: ${{ matrix.platform }}
+          VARIANTS: ${{ inputs.variants || 'standard tiny full' }}
+          BUILD_VERSION: ${{ steps.get_build_version.outputs.version }}
+          BUILD_RELEASE: ${{ steps.get_build_version.outputs.release }}
         run: |
-          ver_str="${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}"
+          ver_str="${BUILD_VERSION}-r${BUILD_RELEASE}"
           ipk_name="tailscale-${ver_str}.ipk"
           apk_name="tailscale-${ver_str}.apk"
+          artifacts_common="Packages Packages.gz Packages.sig packages.adb ${ipk_name} ${apk_name}"
 
-          for variant in ${{ inputs.variants || 'standard tiny full' }}; do
-            src_dir="bin/variants/${variant}/${{ matrix.platform }}"
-            dst_dir="${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/${variant}"
+          for variant in $VARIANTS; do
+            src_dir="bin/variants/${variant}/${PLATFORM}"
+            dst_dir="${ARTIFACT_DIR}/${PLATFORM}/${variant}"
             mkdir -p "$dst_dir"
 
             patterns="$artifacts_common"
@@ -411,9 +495,9 @@ jobs:
                 echo "Collecting artifact (${variant}): ${pattern}"
                 cp -v "${src_dir}/${pattern}" "${dst_dir}/" 2>/dev/null || true
               else
-                if echo "${{ env.SKIP_TARGETS_24 }}" | grep -qw "${{ matrix.platform }}"; then
+                if echo "$SKIP_TARGETS_24" | grep -qw "$PLATFORM"; then
                   echo "Collecting skipped (${variant}): $pattern (24.10 unsupported)"
-                elif echo "${{ env.SKIP_TARGETS_25 }}" | grep -qw "${{ matrix.platform }}"; then
+                elif echo "$SKIP_TARGETS_25" | grep -qw "$PLATFORM"; then
                   echo "Collecting skipped (${variant}): $pattern (25.12 unsupported)"
                 else
                   echo "Collecting missing (${variant}): $pattern"
@@ -438,7 +522,7 @@ jobs:
             cp "repo/package/tailscale/files/tailscale.conf" "${dst_dir}/tailscale.conf"
             cp "repo/package/tailscale/files/tailscale.init" "${dst_dir}/tailscale.init"
 
-            echo "Collected ${variant} for ${{ matrix.platform }}:"
+            echo "Collected ${variant} for ${PLATFORM}:"
             ls -la "${dst_dir}/"
           done
 

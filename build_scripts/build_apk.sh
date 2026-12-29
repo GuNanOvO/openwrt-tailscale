@@ -60,6 +60,13 @@ SKIP_SIGNING="${SKIP_SIGNING:-0}"
 BASE_OUT_DIR="/builder/bin/packages/${TARGET_ARCH}/base"
 
 for variant in $TS_VARIANTS; do
+    case "$variant" in
+        standard|tiny|full) ;;
+        *)
+            echo "Error: invalid TS_VARIANT '$variant'" >&2
+            exit 1
+            ;;
+    esac
     echo ""
     echo "=========================================="
     echo "Building Tailscale APK variant: $variant"

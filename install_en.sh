@@ -111,10 +111,20 @@ auto_select_installed_variant() {
 
 # Function: Keep cron helper copy in sync when upgrading via newer install script
 sync_cron_script_copy() {
-    if [ -f "/usr/sbin/tailscale-install.sh" ] && [ -f "$0" ]; then
+    if [ -f "/usr/sbin/tailscale-install.sh" ] && [ -f "$0" ] && [ ! -L "$0" ]; then
         if [ "$0" != "/usr/sbin/tailscale-install.sh" ]; then
-            cp "$0" /usr/sbin/tailscale-install.sh 2>/dev/null \
-                && chmod 755 /usr/sbin/tailscale-install.sh 2>/dev/null || true
+            local src_uid=""
+            src_uid="$(ls -ldn "$0" 2>/dev/null | awk '{print $3}')"
+            if [ "$src_uid" = "0" ]; then
+                local tmp_copy="/usr/sbin/.tailscale-install.sh.tmp.$$"
+                if cp "$0" "$tmp_copy" 2>/dev/null \
+                    && chmod 755 "$tmp_copy" 2>/dev/null \
+                    && mv -f "$tmp_copy" /usr/sbin/tailscale-install.sh 2>/dev/null; then
+                    :
+                else
+                    rm -f "$tmp_copy" 2>/dev/null || true
+                fi
+            fi
         fi
     fi
 }
@@ -956,19 +966,29 @@ persistent_install() {
             if apk add $apk_add_flags "/tmp/$TAILSCALE_FILE.apk"; then
                 if [ ! -x "/usr/sbin/tailscaled" ]; then
                     echo "[INFO]: Binaries missing after apk add, restoring files from APK package..."
-                    local ts_extract_dir="/tmp/ts-apk-extract.$$"
-                    rm -rf "$ts_extract_dir" && mkdir -p "$ts_extract_dir"
-                    if apk extract --allow-untrusted --destination "$ts_extract_dir" "/tmp/$TAILSCALE_FILE.apk"; then
-                        cp -a "$ts_extract_dir"/usr/sbin/tailscale* /usr/sbin/ 2>/dev/null || true
-                        if [ -f "$ts_extract_dir/etc/init.d/tailscale" ]; then
-                            cp -a "$ts_extract_dir/etc/init.d/tailscale" /etc/init.d/tailscale 2>/dev/null || true
-                            chmod +x /etc/init.d/tailscale 2>/dev/null || true
+                    local ts_extract_dir=""
+                    ts_extract_dir="$(umask 077 && mktemp -d /tmp/ts-apk-extract.XXXXXX)" || ts_extract_dir=""
+                    if [ -n "$ts_extract_dir" ] && [ -d "$ts_extract_dir" ]; then
+                        if apk extract --allow-untrusted --destination "$ts_extract_dir" "/tmp/$TAILSCALE_FILE.apk"; then
+                            if [ -f "$ts_extract_dir/usr/sbin/tailscaled" ] && [ ! -L "$ts_extract_dir/usr/sbin/tailscaled" ]; then
+                                cp "$ts_extract_dir/usr/sbin/tailscaled" /usr/sbin/tailscaled.tmp.$$ 2>/dev/null \
+                                    && chmod 755 /usr/sbin/tailscaled.tmp.$$ 2>/dev/null \
+                                    && mv -f /usr/sbin/tailscaled.tmp.$$ /usr/sbin/tailscaled 2>/dev/null \
+                                    || rm -f /usr/sbin/tailscaled.tmp.$$
+                                ln -sf tailscaled /usr/sbin/tailscale 2>/dev/null || true
+                            fi
+                            if [ -f "$ts_extract_dir/etc/init.d/tailscale" ] && [ ! -L "$ts_extract_dir/etc/init.d/tailscale" ]; then
+                                cp "$ts_extract_dir/etc/init.d/tailscale" /etc/init.d/tailscale.tmp.$$ 2>/dev/null \
+                                    && chmod 755 /etc/init.d/tailscale.tmp.$$ 2>/dev/null \
+                                    && mv -f /etc/init.d/tailscale.tmp.$$ /etc/init.d/tailscale 2>/dev/null \
+                                    || rm -f /etc/init.d/tailscale.tmp.$$
+                            fi
+                            if [ ! -f "/etc/config/tailscale" ] && [ -f "$ts_extract_dir/etc/config/tailscale" ] && [ ! -L "$ts_extract_dir/etc/config/tailscale" ]; then
+                                cp "$ts_extract_dir/etc/config/tailscale" /etc/config/tailscale 2>/dev/null || true
+                            fi
                         fi
-                        if [ ! -f "/etc/config/tailscale" ] && [ -f "$ts_extract_dir/etc/config/tailscale" ]; then
-                            cp -a "$ts_extract_dir/etc/config/tailscale" /etc/config/tailscale 2>/dev/null || true
-                        fi
+                        rm -rf "$ts_extract_dir"
                     fi
-                    rm -rf "$ts_extract_dir"
                 fi
                 if [ -x "/usr/sbin/tailscaled" ]; then
                     install_success=true

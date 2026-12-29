@@ -168,7 +168,10 @@ verify_variant() {
                     exit $rc
                 ')"
         else
-            note "[$variant] /dev/net/tun unavailable on host; skipping live TUN LocalAPI check"
+            if [ "${CI:-}" = "true" ] || [ "${REQUIRE_TINY_TUN:-0}" = "1" ]; then
+                fail "[$variant] /dev/net/tun unavailable in CI; refusing to skip live TUN LocalAPI check"
+            fi
+            note "[$variant] /dev/net/tun unavailable on host; skipping live TUN LocalAPI check (non-CI)"
             return 0
         fi
     else
