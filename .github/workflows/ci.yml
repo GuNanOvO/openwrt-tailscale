@@ -52,7 +52,7 @@ jobs:
       - name: Shell syntax
         run: |
           set -euo pipefail
-          for f in install.sh install_en.sh package/tailscale/files/tailscale.init; do
+          for f in install.sh install_en.sh package/tailscale/files/tailscale.init package/tailscale/resolve-featuretags.sh package/tailscale/compile.sh; do
             sh -n "$f"
           done
           for f in build_scripts/*.sh; do
@@ -65,7 +65,7 @@ jobs:
             esac
           done
       - name: ShellCheck
-        run: shellcheck -S error install.sh install_en.sh build_scripts/*.sh .github/scripts/*.sh package/tailscale/files/tailscale.init
+        run: shellcheck -S error install.sh install_en.sh build_scripts/*.sh .github/scripts/*.sh package/tailscale/files/tailscale.init package/tailscale/resolve-featuretags.sh package/tailscale/compile.sh
       - name: Test tailscale init group option
         run: docker run --rm -v "$PWD:/repo:ro" busybox:1.36 sh /repo/.github/scripts/test-tailscale-init.sh /repo
 

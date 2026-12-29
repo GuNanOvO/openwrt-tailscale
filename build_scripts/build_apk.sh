@@ -53,49 +53,67 @@ echo "Using $(/builder/go/bin/go version)"
 # once for libc/libgcc metadata, then skip the full dependency graph, which
 # otherwise packages every kernel module.
 echo "Preparing SDK toolchain package..."
-make package/toolchain/compile NO_DEPS=1 -j$(nproc) V=s
+make package/toolchain/compile NO_DEPS=1 -j"$(nproc)" V=s
 
-echo "Building Tailscale APK package..."
-make package/tailscale/compile NO_DEPS=1 -j$(nproc) V=s
-
-# check package build result (match any -rN, PKG_RELEASE may change)
-SDK_APK=$(ls /builder/bin/packages/${TARGET_ARCH}/base/tailscale-${PKG_VERSION}-r*.apk 2>/dev/null | head -n1)
-if [ -n "$SDK_APK" ]; then
-    echo "Build Success: APK Package generated at ${SDK_APK}"
-    ls -lh /builder/bin/packages/${TARGET_ARCH}/base/
-else
-    echo "Error: No build product found at expected location"
-    exit 1
-fi
-
-# The SDK artifact name (tailscale-<version>-r<release>.apk) is already the
-# name apk clients construct from the index, so no renaming is needed.
-
-# change to package directory for index generation and signing
+TS_VARIANTS="${TS_VARIANTS:-standard}"
 SKIP_SIGNING="${SKIP_SIGNING:-0}"
-echo "Making index (SKIP_SIGNING=$SKIP_SIGNING)..."
-cd /builder/bin/packages/${TARGET_ARCH}/base
+BASE_OUT_DIR="/builder/bin/packages/${TARGET_ARCH}/base"
 
-# generate index for the apk repository; smoke builds skip signing
-if [ "$SKIP_SIGNING" = "1" ]; then
-    /builder/staging_dir/host/bin/apk mkndx \
-        --output packages.adb \
-        --allow-untrusted \
-        "$(basename "$SDK_APK")"
-else
-    /builder/staging_dir/host/bin/apk mkndx \
-        --output packages.adb \
-        --sign-key /builder/keys/key-build.rsa \
-        --keys-dir /builder/keys/ \
-        --allow-untrusted \
-        "$(basename "$SDK_APK")"
-fi
+for variant in $TS_VARIANTS; do
+    echo ""
+    echo "=========================================="
+    echo "Building Tailscale APK variant: $variant"
+    echo "=========================================="
 
-# check if the index file is generated
-if [ -f packages.adb ] ; then
-    echo "Index Generation Success: packages.adb generated (SKIP_SIGNING=$SKIP_SIGNING)"
-    ls -lh
-else
-    echo "Error: Package index generation failed, packages.adb not found or empty"
-    exit 1
-fi
+    rm -f \
+        "${BASE_OUT_DIR}"/tailscale*.apk \
+        "${BASE_OUT_DIR}"/tailscaled \
+        "${BASE_OUT_DIR}"/packages.adb
+
+    make package/tailscale/clean > /dev/null 2>&1 || true
+    make package/tailscale/compile TS_VARIANT="$variant" NO_DEPS=1 -j"$(nproc)" V=s
+
+    # check package build result (match any -rN, PKG_RELEASE may change)
+    SDK_APK="$(ls "${BASE_OUT_DIR}/tailscale-${PKG_VERSION}-r"*.apk 2>/dev/null | head -n1 || true)"
+    if [ -n "$SDK_APK" ]; then
+        echo "Build Success ($variant): APK Package generated at ${SDK_APK}"
+        ls -lh "${BASE_OUT_DIR}/"
+    else
+        echo "Error: No build product found at expected location for variant=$variant"
+        exit 1
+    fi
+
+    # The SDK artifact name (tailscale-<version>-r<release>.apk) is already the
+    # name apk clients construct from the index, so no renaming is needed.
+    echo "Making index ($variant, SKIP_SIGNING=$SKIP_SIGNING)..."
+    (
+        cd "$BASE_OUT_DIR"
+        if [ "$SKIP_SIGNING" = "1" ]; then
+            /builder/staging_dir/host/bin/apk mkndx \
+                --output packages.adb \
+                --allow-untrusted \
+                "$(basename "$SDK_APK")"
+        else
+            /builder/staging_dir/host/bin/apk mkndx \
+                --output packages.adb \
+                --sign-key /builder/keys/key-build.rsa \
+                --keys-dir /builder/keys/ \
+                --allow-untrusted \
+                "$(basename "$SDK_APK")"
+        fi
+    )
+
+    if [ -f "${BASE_OUT_DIR}/packages.adb" ]; then
+        echo "Index Generation Success ($variant): packages.adb generated (SKIP_SIGNING=$SKIP_SIGNING)"
+    else
+        echo "Error: Package index generation failed for variant=$variant, packages.adb not found"
+        exit 1
+    fi
+
+    VARIANT_DIR="/builder/bin/variants/${variant}/${TARGET_ARCH}"
+    mkdir -p "$VARIANT_DIR"
+    cp "$SDK_APK" "${BASE_OUT_DIR}/packages.adb" "$VARIANT_DIR/"
+    if [ "$variant" != "full" ] && [ -f "${BASE_OUT_DIR}/tailscaled" ] && [ ! -f "${VARIANT_DIR}/tailscaled" ]; then
+        cp "${BASE_OUT_DIR}/tailscaled" "$VARIANT_DIR/tailscaled"
+    fi
+done

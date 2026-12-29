@@ -19,6 +19,10 @@ on:
         description: 'Sign package indexes with the production keys'
         type: boolean
         default: true
+      variants:
+        description: 'Space-separated variants to build (standard, tiny, full)'
+        type: string
+        default: 'standard tiny full'
     secrets:
       USIGN_SECRET_KEY_B64:
         description: 'usign private key for IPK index signing'
@@ -107,12 +111,12 @@ jobs:
           key: upx-linux-amd64-${{ steps.check_upx.outputs.upx_ver }}
 
       # ----------------- Go -----------------
-      - name: Checkout package Makefile
+      - name: Checkout package files
         uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref || github.sha }}
           path: repo
-          sparse-checkout: package/tailscale/Makefile
+          sparse-checkout: package/tailscale
           sparse-checkout-cone-mode: false
 
       - name: Read Tailscale Go version
@@ -137,13 +141,6 @@ jobs:
           echo "GO_VERSION=$GO_VER" >> "$GITHUB_ENV"
           echo "GO_TAG=go$GO_VER" >> "$GITHUB_ENV"
           echo "ts_source=$TS_SOURCE" >> "$GITHUB_OUTPUT"
-
-      - name: Upload Tailscale source tarball
-        uses: actions/upload-artifact@v7
-        with:
-          archive: false
-          path: ${{ steps.check_go.outputs.ts_source }}
-          retention-days: 1
 
       - name: Restore Go Cache
         id: cache_go
@@ -170,6 +167,27 @@ jobs:
         with:
           path: go
           key: go-linux-amd64-${{ steps.check_go.outputs.go_version }}
+
+      - name: Validate Tailscale featuretags
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          tar -xzf "${{ steps.check_go.outputs.ts_source }}" -C "$tmp"
+          src_dir="$(find "$tmp" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -d "$src_dir"
+          export PATH="$(pwd)/go/bin:$PATH"
+          export GOTOOLCHAIN=local
+          for variant in ${{ inputs.variants || 'standard tiny full' }}; do
+            sh repo/package/tailscale/resolve-featuretags.sh "$src_dir" "$variant" "$tmp/tags.${variant}"
+          done
+
+      - name: Upload Tailscale source tarball
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ steps.check_go.outputs.ts_source }}
+          retention-days: 1
 
   build:
     name: Build for ${{ matrix.platform }}
@@ -302,6 +320,7 @@ jobs:
               -e TERM=xterm \
               -e FORCE=1 \
               -e SKIP_SIGNING="${SKIP_SIGNING}" \
+              -e TS_VARIANTS="${{ inputs.variants || 'standard tiny full' }}" \
               ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_IPK_SDK }} \
               bash /builder/build_scripts/build_ipk.sh "${{ steps.get_build_version.outputs.version }}" "${{ matrix.platform }}"
           fi
@@ -322,6 +341,7 @@ jobs:
               -e TERM=xterm \
               -e FORCE=1 \
               -e SKIP_SIGNING="${SKIP_SIGNING}" \
+              -e TS_VARIANTS="${{ inputs.variants || 'standard tiny full' }}" \
               ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_APK_SDK }} \
               bash /builder/build_scripts/build_apk.sh "${{ steps.get_build_version.outputs.version }}" "${{ matrix.platform }}"
           fi
@@ -337,8 +357,6 @@ jobs:
             echo "Skipping APK signature verification for skipped target: ${{ matrix.platform }}"
             exit 0
           fi
-          index="bin/packages/${{ matrix.platform }}/base/packages.adb"
-          test -s "$index"
           test -s repo/feed_template/key-build.rsa.pub
           test ! -L repo/feed_template/key-build.rsa.pub
           keys_dir="$(mktemp -d)"
@@ -346,16 +364,20 @@ jobs:
           cp repo/feed_template/key-build.rsa.pub "$keys_dir/key-build.rsa.pub"
           chmod 755 "$keys_dir"
           chmod 644 "$keys_dir/key-build.rsa.pub"
-          docker run --rm \
-            --network none \
-            --read-only \
-            --cap-drop ALL \
-            --security-opt no-new-privileges \
-            -v "$(pwd)/bin/packages/${{ matrix.platform }}/base:/art:ro" \
-            -v "$keys_dir:/keys:ro" \
-            --entrypoint /bin/sh \
-            ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_APK_SDK }} \
-            -c '/builder/staging_dir/host/bin/apk --keys-dir /keys verify /art/packages.adb'
+          for variant in ${{ inputs.variants || 'standard tiny full' }}; do
+            index="bin/variants/${variant}/${{ matrix.platform }}/packages.adb"
+            test -s "$index"
+            docker run --rm \
+              --network none \
+              --read-only \
+              --cap-drop ALL \
+              --security-opt no-new-privileges \
+              -v "$(pwd)/bin/variants/${variant}/${{ matrix.platform }}:/art:ro" \
+              -v "$keys_dir:/keys:ro" \
+              --entrypoint /bin/sh \
+              ghcr.io/openwrt/sdk:${{ matrix.platform }}-V${{ env.OPENWRT_APK_SDK }} \
+              -c '/builder/staging_dir/host/bin/apk --keys-dir /keys verify /art/packages.adb'
+          done
 
       - name: Clean Up Build Scripts and Keys
         if: ${{ always() }}
@@ -368,43 +390,57 @@ jobs:
 
       - name: Collect Build Artifacts
         env:
-          artifacts: "Packages Packages.gz Packages.sig packages.adb tailscaled tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.ipk tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.apk"
+          artifacts_common: "Packages Packages.gz Packages.sig packages.adb tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.ipk tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.apk"
         run: |
-          mkdir -p "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}"
+          ver_str="${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}"
+          ipk_name="tailscale-${ver_str}.ipk"
+          apk_name="tailscale-${ver_str}.apk"
 
-          for pattern in $artifacts; do
-            if [ -f "bin/packages/${{ matrix.platform }}/base/$pattern" ]; then
-              echo "Collecting artifact: $pattern"
-              cp -v bin/packages/${{ matrix.platform }}/base/$pattern "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/" 2>/dev/null || true
-            else
-              if echo "${{ env.SKIP_TARGETS_24 }}" | grep -qw "${{ matrix.platform }}"; then
-                echo "Collecting failed: Artifact not found $pattern (platform skipped)"
-              elif echo "${{ env.SKIP_TARGETS_25 }}" | grep -qw "${{ matrix.platform }}"; then
-                echo "Collecting failed: Artifact not found $pattern (platform skipped)"
-              else
-                echo "Collecting failed: Artifact not found $pattern"
-              fi
+          for variant in ${{ inputs.variants || 'standard tiny full' }}; do
+            src_dir="bin/variants/${variant}/${{ matrix.platform }}"
+            dst_dir="${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/${variant}"
+            mkdir -p "$dst_dir"
+
+            patterns="$artifacts_common"
+            if [ "$variant" != "full" ]; then
+              patterns="$patterns tailscaled"
             fi
+
+            for pattern in $patterns; do
+              if [ -f "${src_dir}/${pattern}" ]; then
+                echo "Collecting artifact (${variant}): ${pattern}"
+                cp -v "${src_dir}/${pattern}" "${dst_dir}/" 2>/dev/null || true
+              else
+                if echo "${{ env.SKIP_TARGETS_24 }}" | grep -qw "${{ matrix.platform }}"; then
+                  echo "Collecting skipped (${variant}): $pattern (24.10 unsupported)"
+                elif echo "${{ env.SKIP_TARGETS_25 }}" | grep -qw "${{ matrix.platform }}"; then
+                  echo "Collecting skipped (${variant}): $pattern (25.12 unsupported)"
+                else
+                  echo "Collecting missing (${variant}): $pattern"
+                fi
+              fi
+            done
+
+            echo "$ver_str" > "${dst_dir}/version"
+
+            if [ -f "${dst_dir}/${ipk_name}" ]; then
+              sha256sum "${dst_dir}/${ipk_name}" | awk '{print $1}' > "${dst_dir}/ipk.sha256"
+            fi
+            if [ -f "${dst_dir}/${apk_name}" ]; then
+              sha256sum "${dst_dir}/${apk_name}" | awk '{print $1}' > "${dst_dir}/apk.sha256"
+            fi
+
+            if [ "$variant" != "full" ] && [ -f "${dst_dir}/tailscaled" ]; then
+              du -b "${dst_dir}/tailscaled" | cut -f1 > "${dst_dir}/bin.size"
+              sha256sum "${dst_dir}/tailscaled" | awk '{print $1}' > "${dst_dir}/bin.sha256"
+            fi
+
+            cp "repo/package/tailscale/files/tailscale.conf" "${dst_dir}/tailscale.conf"
+            cp "repo/package/tailscale/files/tailscale.init" "${dst_dir}/tailscale.init"
+
+            echo "Collected ${variant} for ${{ matrix.platform }}:"
+            ls -la "${dst_dir}/"
           done
-
-          du -b "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}"/tailscaled | cut -f1 > "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/bin.size"
-
-          echo "${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}" > "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/version"
-
-          if [ -f "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.ipk" ]; then
-            sha256sum "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.ipk" | awk '{print $1}' > "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/ipk.sha256"
-          fi
-          if [ -f "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.apk" ]; then
-            sha256sum "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscale-${{ steps.get_build_version.outputs.version }}-r${{ steps.get_build_version.outputs.release }}.apk" | awk '{print $1}' > "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/apk.sha256"
-          fi
-
-          sha256sum "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscaled" | awk '{print $1}' > "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/bin.sha256"
-
-          cp "repo/package/tailscale/files/tailscale.conf" "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscale.conf"
-          cp "repo/package/tailscale/files/tailscale.init" "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/tailscale.init"
-
-          echo "Artifact collection attempted for platform: ${{ matrix.platform }}. Contents of artifact directory:"
-          ls -la "${{ env.ARTIFACT_DIR }}/${{ matrix.platform }}/"
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v7

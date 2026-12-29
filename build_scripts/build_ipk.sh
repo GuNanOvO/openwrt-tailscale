@@ -53,54 +53,78 @@ echo "Using $(/builder/go/bin/go version)"
 # once for libc/libgcc metadata, then skip the full dependency graph, which
 # otherwise packages every kernel module.
 echo "Preparing SDK toolchain package..."
-make package/toolchain/compile NO_DEPS=1 -j$(nproc) V=s
+make package/toolchain/compile NO_DEPS=1 -j"$(nproc)" V=s
 
-echo "Building Tailscale IPK package..."
-make package/tailscale/compile NO_DEPS=1 -j$(nproc) V=s
-
-# check package build result (match any -rN, PKG_RELEASE may change)
-SDK_IPK=$(ls /builder/bin/packages/${TARGET_ARCH}/base/tailscale_${PKG_VERSION}-r*_${TARGET_ARCH}.ipk 2>/dev/null | head -n1)
-if [ -n "$SDK_IPK" ]; then
-    echo "Build Success: IPK Package generated at ${SDK_IPK}"
-    ls -lh /builder/bin/packages/${TARGET_ARCH}/base/
-else
-    echo "Error: No build product found at expected location"
-    echo "Build Failed"
-    exit 1
-fi
-
-# rename the generated ipk package to the intermediate name expected by the release workflow
-echo "Renaming generated IPK package to standard format..."
-PKG_RELEASE=$(basename "$SDK_IPK" | sed -E 's/^tailscale_.*-r([0-9]+)_.*\.ipk$/\1/')
-mv "$SDK_IPK" /builder/bin/packages/${TARGET_ARCH}/base/tailscale-${PKG_VERSION}-r${PKG_RELEASE}.ipk
-ls -lh /builder/bin/packages/${TARGET_ARCH}/base/tailscale-${PKG_VERSION}-r${PKG_RELEASE}.ipk
-
+TS_VARIANTS="${TS_VARIANTS:-standard}"
 SKIP_SIGNING="${SKIP_SIGNING:-0}"
-if [ "$SKIP_SIGNING" = "1" ]; then
-    # smoke builds: generate an unsigned index instead of requiring key-build
-    make package/index CONFIG_SIGNED_PACKAGES= -j$(nproc) V=s
-else
-    cp /builder/keys/key-build.sec ./key-build
-    make package/index -j$(nproc) V=s
-fi
+BASE_OUT_DIR="/builder/bin/packages/${TARGET_ARCH}/base"
 
-cd /builder/bin/packages/${TARGET_ARCH}/base
+for variant in $TS_VARIANTS; do
+    echo ""
+    echo "=========================================="
+    echo "Building Tailscale IPK variant: $variant"
+    echo "=========================================="
 
-# check if the index files (and signature for signed builds) are generated
-if [ "$SKIP_SIGNING" = "1" ]; then
-    if [ -f Packages ] && [ -s Packages.gz ]; then
-        echo "Index Generation Success (unsigned): Packages and Packages.gz generated"
-        ls -lh
+    rm -f \
+        "${BASE_OUT_DIR}"/tailscale*.ipk \
+        "${BASE_OUT_DIR}"/tailscaled \
+        "${BASE_OUT_DIR}"/Packages \
+        "${BASE_OUT_DIR}"/Packages.gz \
+        "${BASE_OUT_DIR}"/Packages.sig
+
+    make package/tailscale/clean > /dev/null 2>&1 || true
+    make package/tailscale/compile TS_VARIANT="$variant" NO_DEPS=1 -j"$(nproc)" V=s
+
+    # check package build result (match any -rN, PKG_RELEASE may change)
+    SDK_IPK="$(ls "${BASE_OUT_DIR}/tailscale_${PKG_VERSION}-r"*"_${TARGET_ARCH}.ipk" 2>/dev/null | head -n1 || true)"
+    if [ -n "$SDK_IPK" ]; then
+        echo "Build Success ($variant): IPK Package generated at ${SDK_IPK}"
+        ls -lh "${BASE_OUT_DIR}/"
     else
-        echo "Error: Package index generation failed, Packages or Packages.gz missing"
+        echo "Error: No build product found at expected location for variant=$variant"
+        echo "Build Failed"
         exit 1
     fi
-else
-    if [ -f Packages ] && [ -s Packages.gz ] && [ -f Packages.sig ]; then
-        echo "Index Generation and Signing Success: Packages, Packages.gz, and Packages.sig generated"
-        ls -lh
+
+    # rename the generated ipk package to the intermediate name expected by the release workflow
+    echo "Renaming generated IPK package to standard format..."
+    PKG_RELEASE="$(basename "$SDK_IPK" | sed -E 's/^tailscale_.*-r([0-9]+)_.*\.ipk$/\1/')"
+    IPK_FINAL="${BASE_OUT_DIR}/tailscale-${PKG_VERSION}-r${PKG_RELEASE}.ipk"
+    mv "$SDK_IPK" "$IPK_FINAL"
+    ls -lh "$IPK_FINAL"
+
+    if [ "$SKIP_SIGNING" = "1" ]; then
+        # smoke builds: generate an unsigned index instead of requiring key-build
+        make package/index CONFIG_SIGNED_PACKAGES= -j"$(nproc)" V=s
     else
-        echo "Error: Package signing failed, Packages.sig not found or empty"
-        exit 1
+        cp /builder/keys/key-build.sec /builder/key-build
+        make package/index -j"$(nproc)" V=s
     fi
-fi
+
+    # check if the index files (and signature for signed builds) are generated
+    if [ "$SKIP_SIGNING" = "1" ]; then
+        if [ -f "${BASE_OUT_DIR}/Packages" ] && [ -s "${BASE_OUT_DIR}/Packages.gz" ]; then
+            echo "Index Generation Success ($variant, unsigned): Packages and Packages.gz generated"
+        else
+            echo "Error: Package index generation failed for variant=$variant"
+            exit 1
+        fi
+    else
+        if [ -f "${BASE_OUT_DIR}/Packages" ] && [ -s "${BASE_OUT_DIR}/Packages.gz" ] && [ -f "${BASE_OUT_DIR}/Packages.sig" ]; then
+            echo "Index Generation and Signing Success ($variant): Packages, Packages.gz, and Packages.sig generated"
+        else
+            echo "Error: Package signing failed for variant=$variant, Packages.sig not found or empty"
+            exit 1
+        fi
+    fi
+
+    VARIANT_DIR="/builder/bin/variants/${variant}/${TARGET_ARCH}"
+    mkdir -p "$VARIANT_DIR"
+    cp "$IPK_FINAL" "${BASE_OUT_DIR}/Packages" "${BASE_OUT_DIR}/Packages.gz" "$VARIANT_DIR/"
+    if [ "$SKIP_SIGNING" != "1" ]; then
+        cp "${BASE_OUT_DIR}/Packages.sig" "$VARIANT_DIR/"
+    fi
+    if [ "$variant" != "full" ] && [ -f "${BASE_OUT_DIR}/tailscaled" ]; then
+        cp "${BASE_OUT_DIR}/tailscaled" "$VARIANT_DIR/tailscaled"
+    fi
+done

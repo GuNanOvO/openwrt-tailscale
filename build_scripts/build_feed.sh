@@ -34,6 +34,7 @@
 #   --no-index           Skip 'make package/index'
 #   --no-compile         Skip compiling; only set up the feed and select it in
 #                        .config (implies --no-index)
+#   --variant <name>     Build variant: standard (default), tiny, or full
 #   --go-version <ver>   Pin a Go toolchain version; by default the latest
 #                        stable release is auto-detected from go.dev
 #                        (fallback: golang.google.cn), with 1.26.6 as the
@@ -43,6 +44,7 @@
 # Environment overrides:
 #   REPO_URL             Git URL used in remote mode (useful for mirrors)
 #   JOBS                 Parallel build jobs (default: nproc)
+#   TS_VARIANT           Build variant: standard (default), tiny, or full
 #   GO_VERSION           Pin a Go version (same as --go-version)
 #   GO_VERSION_API       URL queried for the latest Go version
 #                        (default: https://go.dev/VERSION?m=text)
@@ -65,6 +67,7 @@ REPO_NAME="openwrt-tailscale"
 JOBS="${JOBS:-$(nproc)}"
 BUILD_INDEX="true"
 BUILD_PACKAGE="true"
+TS_VARIANT="${TS_VARIANT:-standard}"
 GO_VERSION="${GO_VERSION:-}"
 # Latest-version endpoints, tried in order. go.dev first: it is the canonical
 # international endpoint. golang.google.cn is the official Google mirror
@@ -122,12 +125,14 @@ Options:
   --no-index             Skip 'make package/index'
   --no-compile           Skip compiling; only set up the feed and select the
                          package in .config (implies --no-index)
+  --variant <name>       Build variant: standard (default), tiny, or full
   --go-version <ver>     Pin the Go toolchain version
   -h, --help             Show this help
 
 Environment:
   REPO_URL               Git URL for remote mode (e.g. a mirror)
   JOBS                   Parallel jobs for make (default: nproc)
+  TS_VARIANT             Build variant: standard (default), tiny, or full
   GO_VERSION             Pin a Go version (same as --go-version)
   GO_VERSION_API         URL queried for the latest Go version
                          (default: https://go.dev/VERSION?m=text)
@@ -143,6 +148,11 @@ while [ $# -gt 0 ]; do
             BUILD_INDEX="false"; shift ;;
         --no-compile)
             BUILD_PACKAGE="false"; BUILD_INDEX="false"; shift ;;
+        --variant)
+            [ $# -ge 2 ] || die "--variant requires a value (standard, tiny, or full)"
+            TS_VARIANT="$2"; shift 2 ;;
+        --variant=*)
+            TS_VARIANT="${1#--variant=}"; shift ;;
         --go-version)
             [ $# -ge 2 ] || die "--go-version requires a value"
             GO_VERSION="$2"; shift 2 ;;
@@ -179,6 +189,10 @@ if [ -z "$BUILDROOT" ]; then
     usage >&2
     exit 1
 fi
+case "$TS_VARIANT" in
+    standard|tiny|full) ;;
+    *) die "unsupported variant '$TS_VARIANT' (expected standard, tiny, or full)" ;;
+esac
 [ -d "$BUILDROOT" ] || die "OpenWrt buildroot directory not found: $BUILDROOT"
 BUILDROOT="$(cd "$BUILDROOT" && pwd)"
 if [ ! -f "$BUILDROOT/scripts/feeds" ] || [ ! -f "$BUILDROOT/Makefile" ]; then
@@ -356,10 +370,10 @@ fi
 # -- Step 7: Compile (optional) --
 if [ "$BUILD_PACKAGE" = "true" ]; then
     echo ""
-    echo "[Step 7] Compiling tailscale..."
+    echo "[Step 7] Compiling tailscale (variant: ${TS_VARIANT})..."
 
     make "${PKG_LINK}/clean" > /dev/null 2>&1 || true
-    make "${PKG_LINK}/compile" -j"$JOBS" V=s || die "compiling tailscale failed"
+    make "${PKG_LINK}/compile" TS_VARIANT="$TS_VARIANT" -j"$JOBS" V=s || die "compiling tailscale failed"
 
     # -- Step 8: Verify build output --
     echo ""
