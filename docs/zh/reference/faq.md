@@ -59,9 +59,17 @@ opkg remove luci-app-tailscale-community
 
 详细步骤见[自编译固件](/zh/build/self-build)。
 
-### UPX 影响性能吗？
+### 如何选择 Standard、Tiny 和 Full 三个变体？
 
-UPX 在启动时解压二进制。解压非常快（毫秒级），之后以原生速度运行。内存开销可以忽略。
+- **Standard**：默认推荐，UPX 压缩且保留 OpenWrt 全功能（含 SSH、Serve/Funnel、Peer Relay、Taildrop），安装占用约 `7.6 MB`，适合闪存有限且内存 ≥ 256 MB 的路由器。
+- **Tiny**：极限精简 + UPX，仅保留基础组网、子网路由、Exit Node、MagicDNS 与防火墙支持，安装占用约 `4.7 MB`，适合低内存/小闪存设备。
+- **Full**：与 Standard 功能一致但不做 UPX 压缩，安装占用约 `27–30 MB`（下载包体约 `11 MB`），不可回收内存最低（装于闪存时仅约 14 MiB），适合大闪存软路由或希望避免 UPX 内存占用的设备。
+
+切换时只需替换为目标版本的软件源并执行 `apk del tailscale && apk add tailscale` / `opkg install --force-reinstall tailscale`，不要同时启用多个源。详见 [版本说明](/zh/guide/variants)。
+
+### UPX 影响性能或内存吗？
+
+UPX 在启动时将程序解压到内存后以原生速度运行，对转发性能几乎无影响；但解压镜像会占用不可回收的匿名/共享内存（`RssAnon + RssShmem`）。若设备闪存充裕而运行内存紧张，建议改用无 UPX 的 **Full** 变体，详见 [内存优化](/zh/guide/oom)。
 
 ## 还有问题？
 

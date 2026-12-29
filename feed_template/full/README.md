@@ -1,6 +1,6 @@
 # OpenWrt Tailscale — Full Feed (No UPX)
 
-This repository hosts the automated **Full** (`A`, uncompressed ELF) OpenWrt package feed for [GuNanOvO/openwrt-tailscale](https://github.com/GuNanOvO/openwrt-tailscale).
+This repository hosts the automated **Full** (No UPX, uncompressed ELF) OpenWrt package feed for [GuNanOvO/openwrt-tailscale](https://github.com/GuNanOvO/openwrt-tailscale).
 
 - **Target devices**: x86/ARM64 routers and devices with ample flash storage (and low-RAM devices with sufficient flash that want to avoid UPX anonymous memory overhead).
 - **Package contents**: `.ipk` and `.apk` packages only (raw `tailscaled` binaries are archived in [GitHub Releases](https://github.com/GuNanOvO/openwrt-tailscale/releases)).

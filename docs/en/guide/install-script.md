@@ -51,22 +51,26 @@ Third-party proxies are not controlled by this project. We provide proxies we co
 :::
 
 ### Custom Proxy
-Use your own GitHub proxy. The script will only try your proxy — no fallback to built-in proxies.
+Use your own GitHub proxy (`install.sh` only; requires an interactive terminal). The script will only try your proxy — no fallback to built-in proxies.
 ```sh
-# Custom proxy (replace the URL with your own proxy)
-wget -O /usr/bin/install.sh https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/install.sh && chmod +x /usr/bin/install.sh && /usr/bin/install.sh --custom-proxy
+# Custom proxy
+wget -O /usr/sbin/install.sh https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/install.sh && chmod +x /usr/sbin/install.sh && /usr/sbin/install.sh --custom-proxy
 ```
 
 The script launches an interactive menu. You can also bypass the menu with command-line arguments:
 
 ```sh
-# Silent persistent install
+# Silent persistent install (default: standard)
 sh install.sh --persistent-install --yes
 
-# Binary install to USB drive
-sh install.sh --bin-install /mnt/usb --yes
+# Install low-memory tiny or uncompressed full variant
+sh install.sh --variant tiny --persistent-install --yes
+sh install.sh --variant full --persistent-install --yes
 
-# Silent update
+# Binary install to USB drive (standard / tiny)
+sh install.sh --variant tiny --bin-install /mnt/usb --yes
+
+# Silent update (auto-detects the installed variant)
 sh install.sh --update --yes
 ```
 
@@ -92,22 +96,38 @@ sh install.sh --update --yes
 
 | Option | Description |
 |--------|-------------|
+| `--variant <standard\|tiny\|full>` | Select build variant (also accepts `--variant=<value>`). Defaults to `standard` on fresh install; auto-follows the installed variant when omitted during `--update`, `--cron-check`, or mode switches. `full` provides `.ipk`/`.apk` only and is persistent-only |
 | `--install-path <path>` | Custom install path for binary mode (default: `/usr/sbin`) |
-| `--custom-proxy` | Use a custom GitHub proxy (install.sh only; install_en.sh has no proxy support) |
+| `--custom-proxy` | Use a custom GitHub proxy (`install.sh` only; requires an interactive terminal, no fallback to built-in proxies) |
 
 ### Other Actions
 
 | Option | Description |
 |--------|-------------|
 | `--uninstall` | Uninstall Tailscale (use with `--yes` for silent) |
-| `--update` | Update Tailscale to latest version (auto-detects install mode) |
+| `--update` | Update Tailscale to latest version; pair with `--variant <target>` to switch variants |
 | `--cron-setup [interval]` | Setup automatic update cron job |
 | `--cron-remove` | Remove the auto-update cron job |
 | `--cron-check` | Check for update and install (called internally by cron) |
+| `--download-only` | Download or restore temp-mode files only (internal flag used by `/usr/sbin/tailscaled` boot wrapper) |
 
 ::: tip Uninstall note
 If another package depends on `tailscale` in the package manager (e.g. `luci-app-tailscale-community`), the removal is refused. The script detects this and **aborts the uninstall, restoring the service**, so dependent packages are not broken; remove the dependent package first and retry.
 :::
+
+## Build Variant Selection & Switching
+
+The script supports the **Standard**, **Tiny**, and **Full** build variants (see [Build Variants](/en/guide/variants) for details):
+
+| Variant | Feed Repository | Notes |
+|---------|----------------|-------|
+| `standard` | `gunanovo/openwrt-tailscale` | Default UPX build with full OpenWrt features |
+| `tiny` | `gunanovo/openwrt-tailscale-tiny` | Minimal UPX build for tight RAM/flash |
+| `full` | `gunanovo/openwrt-tailscale-full` | Uncompressed build with lowest non-reclaimable RAM (`.ipk`/`.apk` persistent-only) |
+
+- **Auto-detection**: The script detects the active variant from `tailscale version` (`(OpenWrt-UPX)` / `(OpenWrt-Tiny)` / `(OpenWrt-Full)`), falling back to `/usr/sbin/.tailscale_variant`.
+- **Switching variants**: Use `--variant tiny --update --yes` or `--variant full --update --yes` from CLI, or choose **Switch build variant** in the interactive menu (probes target feed reachability first and rolls back on failure).
+- **`full` constraints**: Rejects `--temp-install`, `--bin-install`, and `--download-only`; checks that > 30 MB of storage is available before stopping the service (accounting for the existing binary footprint during in-place `full` upgrades).
 
 ## Install Modes
 
@@ -121,12 +141,13 @@ sh install.sh --persistent-install --yes
 
 - Survives reboot, managed by system package manager
 - Includes init script for auto-start
-- Requires opkg/apk available and sufficient storage space
-- Downloads `.ipk` (OpenWrt 24.10) or `.apk` (OpenWrt 25.12+) based on your system
+- Downloads `.ipk` (OpenWrt 24.10 or earlier) or `.apk` (OpenWrt 25.12+) based on your system and records `/usr/sbin/.tailscale_variant`
+- Automatically runs `opkg update` / `apk update` before installing if runtime dependencies (`libc`, `kmod-tun`, `ca-bundle`) are missing
+- Compatible with OpenWrt 25.12.0's `apk-tools 3.0.2` (probes `--force-reinstall` support dynamically and falls back to `apk extract` if a reverse dependency keeps an identical-hash entry without restoring binaries)
 
 ### Temporary Install (`--temp-install`)
 
-Installs Tailscale to `/tmp`. Files are **lost on reboot** — at boot the `/usr/sbin/tailscaled` wrapper triggers a **download-only** recovery (it does not start/stop the service; the init starts it).
+Installs `standard` or `tiny` to `/tmp` (`full` does not support temp install). Files are **lost on reboot** — at boot the `/usr/sbin/tailscaled` wrapper runs with `--variant <standard|tiny> --tempinstall --download-only` to restore the matching variant (it does not start/stop the service; init starts it).
 
 ```sh
 sh install.sh --temp-install
@@ -138,7 +159,7 @@ sh install.sh --temp-install
 
 ### Binary Install (`--bin-install`)
 
-Copies the Tailscale binary directly to the filesystem without using a package manager. Useful when:
+Copies the `standard` or `tiny` binary directly to the filesystem without using a package manager (`full` does not support binary install). Useful when:
 - No package manager is available
 - You want to install to external storage (e.g., USB drive)
 - You need a custom install location
@@ -168,13 +189,13 @@ sh install.sh --mode binary /mnt/usb --yes
 - When installing to a custom path, symlinks are created in `/usr/sbin` pointing to the actual binary location
 - The init.d script is automatically modified to use the correct binary path
 
-**Mode tracking:**
-- A marker file `/usr/sbin/.tailscale_install_mode` records the install mode and path
-- This allows the script to correctly detect binary installs even when the path is `/usr/sbin`
+**Mode & variant tracking:**
+- `/usr/sbin/.tailscale_install_mode` records the install mode and path so binary installs are detected even at `/usr/sbin`
+- `/usr/sbin/.tailscale_variant` records the active build variant
 
 ## Mode Switching
 
-The script supports switching between any installation modes without uninstalling first. This is available in the interactive menu or via command-line:
+The script supports switching between any installation modes without uninstalling first. This is available in the interactive menu or via command-line (temp/binary switch options are hidden for `full`; running `--variant full --update --yes` from temp/binary automatically switches to persistent install when > 30 MB storage is available):
 
 | From | To | Menu Option |
 |------|-----|-------------|
@@ -203,19 +224,20 @@ Install, update and mode-switch bodies run in a **detached background session**:
 
 Running the script without arguments launches an interactive menu with dynamic options based on your current installation status:
 
-- **Show device info** — Architecture, memory, storage, install status, version
-- **Install** — Persistent / Temp / Binary (only shown if not installed)
-- **Update** — Shown when a newer version is available
+- **Show basic info** — Architecture, memory, storage, install status, mode, local/remote version, and active build variant
+- **Switch build variant** — Switch target feed between `standard`, `tiny`, and `full` (probes reachability first and rolls back on failure)
+- **Install** — Persistent / Temp / Binary (only shown if not installed; Temp and Binary are hidden when `full` is selected)
+- **Update / Switch to target variant** — Shown when a newer version is available or the target variant differs from the installed one
 - **Uninstall** — Shown when Tailscale is installed
-- **Switch mode** — Shown when Tailscale is installed (e.g., temp → persistent)
+- **Switch mode** — Shown when Tailscale is installed (e.g., temp → persistent; Temp/Binary switches are hidden for `full`)
 - **Cron auto-update** — Setup / view status / remove (shown when installed)
 - **Clean residual files** — Shown when Tailscale files exist but installation is broken
 
 The menu also displays:
 - Available / total storage space
 - Available / total memory
-- Memory warnings (< 60MB: may not run, < 120MB: may be slow)
-- Whether each install mode is available based on resource checks
+- Memory warnings (< 60MB: may not run, suggesting `tiny` or `full` when on `standard`; < 120MB: may be slow)
+- Whether each install mode is available based on resource checks and the selected variant
 
 ## Cron Auto-Update
 
@@ -237,9 +259,9 @@ The script can set up a cron job to automatically check for and install Tailscal
 
 ### Safety Protection
 
-The auto-update includes a safety check: **it skips the update if Tailscale has active peers connected**. This prevents service disruption when your network is actively in use.
+The auto-update includes a safety check: **it skips the update only when peers are actually `active`** (`idle` peers do not block updates). This prevents service disruption when your network is actively in use.
 
-The cron job auto-detects your current install mode (persistent / temp / binary) and uses the matching update method.
+The cron job auto-detects both your current install mode (persistent / temp / binary) and installed variant (`standard` / `tiny` / `full`), logging `variant=...` in `/var/log/tailscale-update.log`. Running a newer `install.sh` automatically keeps `/usr/sbin/tailscale-install.sh` in sync.
 
 ### Examples
 
@@ -266,6 +288,7 @@ sh install.sh --cron-remove
 |------|---------|
 | `/usr/sbin/tailscale-update-check` | Generated cron script |
 | `/usr/sbin/tailscale-install.sh` | Installer snapshot (cron only executes trusted `/usr/sbin` paths) |
+| `/usr/sbin/.tailscale_variant` | Active build variant marker (paired with `tailscale version` for updates & cron) |
 | `/var/log/tailscale-update.log` | Update log |
 | `/etc/crontabs/root` | Cron entry (tagged with `# tailscale-auto-update`) |
 
@@ -282,7 +305,7 @@ The Chinese script (`install.sh`) automatically tries multiple GitHub proxies in
 3. `https://cdn.jsdelivr.net/gh/`
 4. `https://raw.githubusercontent.com/` (direct)
 
-The script tests each proxy and uses the first one that responds. If all fail, the script exits.
+The script routes URLs to the selected variant repository (`standard` / `tiny` / `full`), tests each proxy, and uses the first one that responds. If all fail, the script exits. When `TS_PROXY_URL` is set, the script verifies that the URL matches the active variant repository to prevent cross-variant mismatches.
 
 ### Custom Proxy
 
@@ -307,8 +330,14 @@ On startup, the script may prompt to change your system DNS to `223.5.5.5` and `
 # Interactive mode (menu-based)
 sh install.sh
 
-# Silent persistent install
+# Silent persistent install (default: standard, or specify tiny / full)
 sh install.sh --persistent-install --yes
+sh install.sh --variant tiny --persistent-install --yes
+sh install.sh --variant full --persistent-install --yes
+
+# Switch installed variant to tiny or full
+sh install.sh --variant tiny --update --yes
+sh install.sh --variant full --update --yes
 
 # Binary install to USB drive, no confirmations
 sh install.sh --bin-install /mnt/usb --yes
@@ -331,6 +360,7 @@ sh install.sh --cron-remove
 
 ## Next Steps
 
+- [Build Variants](/en/guide/variants) — Compare Standard, Tiny, and Full and use the device calculator
 - [Post-Installation Configuration](/en/guide/post-install) — Configure Tailscale after installation
 - [FAQ](/en/reference/faq) — Common questions and solutions
 - [Browse Packages](/en/packages) — All available architectures

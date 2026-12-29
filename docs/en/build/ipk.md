@@ -20,10 +20,11 @@ Guide to building `.ipk` packages.
 ./build_scripts/build_ipk.sh <version> <target_arch>
 ```
 
-### Example
+Set `TS_VARIANTS` to build multiple variants in one pass (defaults to `standard`):
 
 ```sh
-./build_scripts/build_ipk.sh 1.100.0 x86_64
+./build_scripts/build_ipk.sh 1.106.7 x86_64
+TS_VARIANTS="standard tiny full" ./build_scripts/build_ipk.sh 1.106.7 x86_64
 ```
 
 ## Build Process
@@ -32,13 +33,13 @@ Guide to building `.ipk` packages.
 2. Copy optimized `package/tailscale/` into the SDK
 3. Set up Go cross-compilation toolchain
 4. Build with optimized tags
-5. Apply UPX compression (except mips64/riscv64/loongarch64)
-6. Generate package in `bin/packages/<arch>/base/`
+5. Apply UPX per variant (`standard` and `tiny` compress except `mips64`/`riscv64`/`loongarch64`; `full` skips UPX)
+6. Stage per-variant packages and indexes under `bin/variants/<variant>/<arch>/`
 
 ## Output
 
-- `tailscale_<version>_<arch>.ipk` — Installable package
-- The binary is compressed with UPX `--best --lzma`
+- `tailscale-<version>-r<release>.ipk` — Installable package
+- `standard` and `tiny` binaries are UPX-compressed (`--best --lzma`) and include raw `tailscaled`; `full` is uncompressed and omits raw `tailscaled`
 
 ## Architecture Notes
 

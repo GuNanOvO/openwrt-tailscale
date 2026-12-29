@@ -4,6 +4,12 @@
 
 # [适用于 OpenWrt 的 Tailscale 软件源](https://gunanovo.github.io/openwrt-tailscale)
 
+> [!NOTE]
+> 本软件源托管默认 **Standard（UPX 压缩）** 变体。如需低内存精简版（**Tiny**）或无压缩完整版（**Full**），可切换至对应变体源：
+> - **Tiny**：[GuNanOvO/openwrt-tailscale-tiny](https://github.com/GuNanOvO/openwrt-tailscale-tiny)
+> - **Full**：[GuNanOvO/openwrt-tailscale-full](https://github.com/GuNanOvO/openwrt-tailscale-full)
+> - 变体对比与选型说明：[Variants Guide](https://gunanovo.github.io/openwrt-tailscale/zh/guide/variants)
+
 ## 软件源设置
 
 请根据你的 OpenWrt 版本选择对应的设置方式。

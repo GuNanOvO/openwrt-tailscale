@@ -21,10 +21,11 @@ Guide to building `.apk` packages.
 ./build_scripts/build_apk.sh <version> <target_arch>
 ```
 
-### Example
+Set `TS_VARIANTS` to build multiple variants in one pass (defaults to `standard`):
 
 ```sh
-./build_scripts/build_apk.sh 1.100.0 x86_64
+./build_scripts/build_apk.sh 1.106.7 x86_64
+TS_VARIANTS="standard tiny full" ./build_scripts/build_apk.sh 1.106.7 x86_64
 ```
 
 ## Build Process
@@ -33,8 +34,8 @@ Guide to building `.apk` packages.
 2. Copy optimized `package/tailscale/` into the SDK
 3. Set up Go cross-compilation toolchain
 4. Build with optimized tags
-5. Apply UPX compression
-6. Generate `packages.adb` index with signature
+5. Apply UPX per variant (`standard` and `tiny` compress except `mips64`/`riscv64`/`loongarch64`; `full` skips UPX)
+6. Generate and sign `packages.adb` index, staging outputs under `bin/variants/<variant>/<arch>/`
 
 ## APK Repository Index
 

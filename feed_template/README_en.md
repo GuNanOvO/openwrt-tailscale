@@ -4,6 +4,12 @@
 
 # [Tailscale Repository for OpenWrt](https://gunanovo.github.io/openwrt-tailscale)
 
+> [!NOTE]
+> This feed hosts the default **Standard (UPX)** variant. For the low-memory (**Tiny**) or uncompressed (**Full**) feeds, see:
+> - **Tiny**: [GuNanOvO/openwrt-tailscale-tiny](https://github.com/GuNanOvO/openwrt-tailscale-tiny)
+> - **Full**: [GuNanOvO/openwrt-tailscale-full](https://github.com/GuNanOvO/openwrt-tailscale-full)
+> - Variant comparison & selection: [Variants Guide](https://gunanovo.github.io/openwrt-tailscale/en/guide/variants)
+
 ## Repository Setup
 
 Choose the setup method according to your OpenWrt version.

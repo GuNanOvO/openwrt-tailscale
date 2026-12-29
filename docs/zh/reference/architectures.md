@@ -56,6 +56,6 @@ description: 精简版 Tailscale 软件源支持的所有 OpenWrt 架构
 
 ## UPX 压缩
 
-`mips64*`、`riscv64*` 和 `loongarch64*` 架构因兼容性问题不使用 UPX 压缩。其他架构均使用 UPX 压缩以减小二进制体积。
+在 **Standard** 与 **Tiny** 变体中，`mips64*`、`riscv64*` 和 `loongarch64*` 架构因兼容性问题跳过 UPX 压缩，其他架构均使用 UPX 压缩以减小体积；**Full** 变体则在所有架构上均禁用 UPX。
 
 浏览所有软件包请访问[软件包页面](/zh/packages)。

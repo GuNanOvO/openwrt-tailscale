@@ -63,9 +63,17 @@ If you compile your own OpenWrt firmware and the official `packages` feed only s
 
 See [Self-Build Firmware](/en/build/self-build) for details.
 
-### Does UPX affect performance?
+### How do I choose between Standard, Tiny, and Full?
 
-UPX decompresses the binary at startup. The decompression is very fast (milliseconds) and the binary runs at native speed afterward. The memory overhead of decompression is negligible.
+- **Standard**: Default UPX-compressed build (~7.6 MB installed) with the full OpenWrt feature set (SSH, Serve/Funnel, Peer Relay, Taildrop). Best for tight-flash routers with ≥ 256 MB RAM.
+- **Tiny**: Minimal UPX-compressed build (~4.7 MB installed) keeping core connectivity, Subnet Router, Exit Node, MagicDNS, and `iptables`/`nftables`. Best for low-RAM / small-flash routers.
+- **Full**: Same feature set as Standard without UPX compression (~27–30 MB installed, ~11 MB download) — lowest non-reclaimable RAM (~14 MiB when installed on flash). Best for ample-flash routers (x86, ARM64 NAND, USB overlay).
+
+To switch, replace your feed URL with the target variant's feed (never enable multiple feeds simultaneously) and reinstall `tailscale`. See [Build Variants](/en/guide/variants).
+
+### Does UPX affect performance or memory?
+
+UPX unpacks at startup and runs at native speed afterward, so throughput is unaffected. However, the unpacked image resides in non-reclaimable anonymous/shared RAM (`RssAnon + RssShmem`). If your device has ample flash but tight RAM, use the uncompressed **Full** variant instead — see [Memory Optimization](/en/guide/oom).
 
 ## Still have questions?
 

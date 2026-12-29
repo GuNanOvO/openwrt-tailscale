@@ -40,12 +40,13 @@ bash <(curl -fsSL https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/m
 
 | 参数 | 说明 |
 |------|------|
+| `--variant <name>` | 指定构建变体：`standard`（默认）、`tiny` 或 `full` |
 | `--no-compile` | 只配置 feed 与勾选包，不编译（隐含 `--no-index`） |
 | `--no-index` | 跳过 `make package/index` |
 | `--go-version <版本>` | 固定 Go 工具链版本（默认自动检测最新稳定版） |
 | `-h` / `--help` | 显示完整帮助 |
 
-其他环境变量：`JOBS`（并行度）、`REPO_URL`（镜像地址）、`GO_VERSION`（固定 Go 版本）。
+其他环境变量：`TS_VARIANT`（同 `--variant`）、`JOBS`（并行度）、`REPO_URL`（镜像地址）、`GO_VERSION`（固定 Go 版本）。
 
 ### 流程
 

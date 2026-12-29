@@ -13,8 +13,8 @@ The build system uses:
 
 - **OpenWrt SDK** (24.10 for IPK, 25.12 for APK)
 - **Docker containers** for reproducible builds
-- **Go toolchain** for cross-compilation
-- **UPX** for binary compression
+- **Go toolchain** and upstream `cmd/featuretags` (dynamically resolves build tags for `standard`, `tiny`, and `full`)
+- **UPX** for binary compression (enabled on `standard` and `tiny`, disabled on `full`)
 
 ## Build Scripts
 
@@ -29,9 +29,9 @@ The build system uses:
 
 All builds are automated via GitHub Actions:
 
-1. **Prepare**: Download latest UPX and Go
-2. **Build Matrix**: Cross-compile for all architectures
-3. **Deploy**: Publish to feed branch (GitHub Pages) + GitHub Release
+1. **Prepare & Validate**: Download latest UPX and Go, and pre-validate `cmd/featuretags` for `standard`, `tiny`, and `full`
+2. **Build Matrix**: Cross-compile all three variants per architecture in shared SDK containers and run LocalAPI smoke tests
+3. **Deploy**: Publish to the three variant feeds (GitHub Pages) and archive all packages in GitHub Releases
 
 ## Next Steps
 

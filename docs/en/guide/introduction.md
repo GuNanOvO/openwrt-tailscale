@@ -13,13 +13,13 @@ This is a community-maintained feed that provides **smaller Tailscale packages**
 
 [Tailscale](https://tailscale.com/) is a zero-config VPN that lets you securely connect your devices into a private network (a "tailnet"). It is built on WireGuard and works through NAT and firewalls without port forwarding.
 
-The official OpenWrt Tailscale package can be large. This project rebuilds the **exact same Tailscale source code** with size optimizations:
+The official OpenWrt Tailscale package can be large or outdated on release branches. This project rebuilds the **exact same Tailscale source code** and provides three variants for different hardware constraints:
 
-- Merges `tailscale` + `tailscaled` into a single binary
-- Strips optional features (AWS, Kubernetes, Taildrop, etc.) via build tags
-- Applies [UPX](https://upx.github.io/) compression (`--best --lzma`)
+- Merges `tailscale` + `tailscaled` into a single multicall binary
+- Prunes non-OpenWrt features via upstream `cmd/featuretags` (desktop, cloud, Kubernetes, embedded webclient, Drive, logtail, etc.)
+- **Standard / Tiny** apply [UPX](https://upx.github.io/) compression (`--best --lzma`) to save flash; **Full** ships an uncompressed ELF for lower non-reclaimable RAM overhead
 
-**Result:** 30–60% smaller binary, same functionality. Ideal for routers with limited flash storage.
+**Result:** Smaller flash or memory footprint while tracking upstream Tailscale releases. See [Build Variants](/en/guide/variants) to choose the right build.
 
 ::: tip No Functional Changes
 The source code is taken directly from the [official Tailscale repository](https://github.com/tailscale/tailscale) with no modifications. Only compiler flags and UPX compression are added. See the [Security Statement](/en/reference/security) for details.
@@ -42,14 +42,14 @@ Before installing, make sure your device meets these requirements:
 
 | Requirement | Minimum | Notes |
 |-------------|---------|-------|
-| OpenWrt version | 22.03 or later | 21.02 is not supported |
-| Storage space | < 8 MB free | UPX-compressed binary is small |
-| RAM | 256 MB recommended | Devices with less RAM may need [memory optimization](/en/guide/oom) |
+| OpenWrt version | 22.03 or later | 21.02 is untested (Tiny keeps `iptables` support) |
+| Storage space | ≥ 6–35 MB free | Installed footprint: ~4.7 MB for Tiny, ~7.6 MB for Standard, ~27–30 MB for Full (~11 MB download) |
+| RAM | ≥ 256 MB recommended | Tight-RAM devices should use **Tiny** or **Full** and see [Memory Optimization](/en/guide/oom) |
 | Kernel modules | `kmod-tun`, `ca-bundle` | Usually pre-installed |
 | Network | Access to GitHub or a mirror | Needed to download packages |
 
 ::: warning Low-RAM Devices
-If your device has less than 256 MB RAM, Tailscale may be killed by the OOM Killer. See [Memory Optimization](/en/guide/oom) for a fix that trades CPU for lower memory usage.
+If your device has less than 256 MB RAM, the Standard (UPX) build may be killed by the OOM Killer. Check [Build Variants](/en/guide/variants) to pick **Tiny** or **Full**, and see [Memory Optimization](/en/guide/oom) for `zram`, `GOMEMLIMIT`, and `GOGC`.
 :::
 
 ## Package Types

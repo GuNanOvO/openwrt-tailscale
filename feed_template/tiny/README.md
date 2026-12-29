@@ -1,6 +1,6 @@
 # OpenWrt Tailscale — Tiny Feed (Low Memory, UPX)
 
-This repository hosts the automated **Tiny** (`B + UPX`) OpenWrt package feed for [GuNanOvO/openwrt-tailscale](https://github.com/GuNanOvO/openwrt-tailscale).
+This repository hosts the automated **Tiny** (Low Memory, UPX) OpenWrt package feed for [GuNanOvO/openwrt-tailscale](https://github.com/GuNanOvO/openwrt-tailscale).
 
 - **Target devices**: Low-memory / small-flash OpenWrt routers.
 - **Included features**: Basic connectivity, Subnet Router, Exit Node, MagicDNS, `iptables`/`nftables`, NAT traversal.
