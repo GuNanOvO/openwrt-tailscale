@@ -21,10 +21,11 @@ description: 为 OpenWrt 25.12+ 构建 .apk 包 — 前提条件、构建过程�
 ./build_scripts/build_apk.sh <版本> <目标架构>
 ```
 
-### 示例
+通过 `TS_VARIANTS` 环境变量可一次构建多个变体（默认 `standard`）：
 
 ```sh
-./build_scripts/build_apk.sh 1.100.0 x86_64
+./build_scripts/build_apk.sh 1.106.7 x86_64
+TS_VARIANTS="standard tiny full" ./build_scripts/build_apk.sh 1.106.7 x86_64
 ```
 
 ## 构建过程
@@ -33,8 +34,8 @@ description: 为 OpenWrt 25.12+ 构建 .apk 包 — 前提条件、构建过程�
 2. 复制优化的 `package/tailscale/` 到 SDK 中
 3. 设置 Go 交叉编译工具链
 4. 使用优化参数编译
-5. 应用 UPX 压缩
-6. 生成 `packages.adb` 索引并签名
+5. 按变体处理 UPX：`standard` 与 `tiny` 应用 UPX 压缩（`mips64`/`riscv64`/`loongarch64` 除外），`full` 跳过 UPX
+6. 生成 `packages.adb` 索引并签名，输出到 `bin/variants/<variant>/<arch>/`
 
 ## APK 仓库索引
 

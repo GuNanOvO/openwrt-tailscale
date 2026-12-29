@@ -103,7 +103,11 @@ make -j$(nproc) V=s
 ```bash
 bash build_scripts/prepare_go_for_openwrt.sh /path/to/openwrt/buildroot 1.26.6
 make package/tailscale/compile -j$(nproc) V=s
+# 或指定构建变体（standard / tiny / full，默认 standard）：
+make package/tailscale/compile TS_VARIANT=tiny -j$(nproc) V=s
 ```
+
+`build_feed.sh` 也支持 `--variant standard|tiny|full` 参数。
 
 如果你使用的是非 amd64 主机，也可以显式指定 `GO_ARCH`：
 
@@ -113,44 +117,41 @@ GO_ARCH=arm64 bash build_scripts/prepare_go_for_openwrt.sh /path/to/openwrt/buil
 
 ---
 
-## 1. 编译裁剪参数（减小体积）
+## 1. 编译裁剪参数（通过 `TS_VARIANT` 与 `cmd/featuretags` 动态解析）
 
-## 1. Build Tags (Size Reduction)
+## 1. Build Tags (Dynamic `TS_VARIANT` & `cmd/featuretags`)
 
 ```makefile
-GO_PKG_TAGS:=ts_include_cli,ts_omit_aws,ts_omit_bird,ts_omit_completion,ts_omit_kube,ts_omit_systray,ts_omit_taildrop,ts_omit_tap,ts_omit_tpm,ts_omit_capture,ts_omit_syspolicy,ts_omit_debugeventbus,ts_omit_webclient
+TS_VARIANT ?= standard
+GO_PKG_TAGS:=
 ```
 
-该配置用于裁剪 Tailscale 的功能模块，从而减小最终二进制体积。
-These `GO_PKG_TAGS` strip unnecessary modules from Tailscale to reduce binary size.
+默认留空 `GO_PKG_TAGS`，在 `Build/Compile` 阶段通过 `compile.sh` 调用 `resolve-featuretags.sh` 与上游 `cmd/featuretags` 动态解析裁剪标签（`featuretags.known` 锁定并校验上游特性集合）：
+By default, `GO_PKG_TAGS` is empty and resolved dynamically at build time from upstream `cmd/featuretags` via `compile.sh` + `resolve-featuretags.sh` (guarded by `featuretags.known`):
 
-* `ts_include_cli`：保留 CLI 功能 / keep CLI support
-* `ts_omit_*`：移除对应功能模块 / remove specific features (AWS, Kubernetes, Web UI, etc.)
-
-说明：
-Note:
-
-* `ts_omit_relayserver` **不在**裁剪列表内：该 tag 会移除 Relay server（Peer Relay）功能，为保留此功能而刻意不加（参见 issue [#161](https://github.com/GuNanOvO/openwrt-tailscale/issues/161)）
-  `ts_omit_relayserver` is intentionally **not** in this list: the tag removes the Relay server (Peer Relay) feature
-* 若需要完整功能，可移除部分 `ts_omit_*` 参数
-  Remove some `ts_omit_*` flags if full functionality is required
-* 功能越完整，体积越大
-  More features will significantly increase binary size
+* `TS_VARIANT=standard` / `full`：保留 OpenWrt 完整功能（含 `taildrop`、`ssh`、`serve`、`relayserver`、`iptables`），移除桌面/公有云/K8s/`webclient`/`drive`/`logtail` 等非 OpenWrt 模块
+* `TS_VARIANT=tiny`：精简核心路由，以 `--min --add=...` 仅保留基础连通、NAT 穿透、子网路由、Exit Node、MagicDNS 与防火墙支持
+* 若在 `make` 命令行显式传入 `GO_PKG_TAGS=...`，将覆盖动态解析，按自定义标签编译
+  Passing `GO_PKG_TAGS=...` on the `make` command line overrides dynamic resolution.
 
 ---
 
-## 2. 禁用 UPX 的架构判断
+## 2. 禁用 UPX 的架构与变体判断
 
-## 2. Disable UPX on Unsupported Architectures
+## 2. Disable UPX on Unsupported Architectures or `full` Variant
 
 ```makefile
+ifeq ($(TS_VARIANT),full)
+  DISABLE_UPX:=1
+endif
+
 ifneq ($(filter mips64% riscv64% loongarch64%,$(ARCH)),)
   DISABLE_UPX:=1
 endif
 ```
 
-该逻辑用于在以下架构上禁用 UPX：
-This disables UPX compression on the following architectures:
+该逻辑用于在 `TS_VARIANT=full` 或以下架构上禁用 UPX：
+This disables UPX compression for `TS_VARIANT=full` or on the following architectures:
 
 * mips64
 * riscv64
@@ -166,37 +167,29 @@ Reason: UPX may be unstable or unsupported on these architectures.
 ## 3. UPX Compression Logic
 
 ```makefile
-ifneq ($(DISABLE_UPX),1)
-	if ! $(TOPDIR)/upx/upx -t $(GO_PKG_BUILD_BIN_DIR)/tailscaled >/dev/null 2>&1; then \
-		echo "==> UPX enabling on ARCH $(ARCH)"; \
-		$(TOPDIR)/upx/upx --best --lzma $(GO_PKG_BUILD_BIN_DIR)/tailscaled; \
+	if [ "$(DISABLE_UPX)" != "1" ]; then \
+		if [ -f "$(TOPDIR)/upx/upx" ]; then \
+			if ! $(TOPDIR)/upx/upx -t $(GO_PKG_BUILD_BIN_DIR)/tailscaled >/dev/null 2>&1; then \
+				echo "==> UPX enabling on ARCH $(ARCH) (variant=$(TS_VARIANT))"; \
+				$(TOPDIR)/upx/upx --best --lzma $(GO_PKG_BUILD_BIN_DIR)/tailscaled; \
+			else \
+				echo "==> UPX already compressed on ARCH $(ARCH) (variant=$(TS_VARIANT))"; \
+			fi; \
+		else \
+			echo "==> UPX not found, skipping compression on ARCH $(ARCH) (variant=$(TS_VARIANT))"; \
+		fi; \
 	else \
-		echo "==> UPX already compressed on ARCH $(ARCH)"; \
+		echo "==> UPX disabled on ARCH $(ARCH) (variant=$(TS_VARIANT))"; \
 	fi
-else
-	echo "==> UPX disabled on ARCH $(ARCH)"
-endif
 ```
 
 该代码用于对 `tailscaled` 二进制进行压缩：
 This section compresses the `tailscaled` binary using UPX:
 
-* 自动检测是否已压缩
-  Detects whether the binary is already compressed
-* 未压缩则执行压缩
-  Compresses if not already compressed
-* 已压缩则跳过
-  Skips if already compressed
-
-使用要求：
-Requirement:
-
-```
-$(TOPDIR)/upx/upx
-```
-
-路径下必须存在 UPX 可执行文件。
-The UPX binary must be placed at this path.
+* 自动检测 `$(TOPDIR)/upx/upx` 是否存在，不存在时自动跳过而不报错
+  Automatically skips without failing if `$(TOPDIR)/upx/upx` is not present
+* 自动检测是否已压缩，未压缩则执行 `--best --lzma` 压缩
+  Detects whether already compressed and applies `--best --lzma` if not
 
 说明：
 Note:
@@ -241,14 +234,17 @@ Note:
 
 ## Recommendations
 
-* 需要更小体积 → 保留裁剪参数
-  Smaller size → keep `ts_omit_*` flags
+* 需要平衡体积与完整功能 → `TS_VARIANT=standard`（默认）
+  Balanced size and full features → `TS_VARIANT=standard` (default)
 
-* 需要完整功能 → 减少裁剪
-  Full features → remove some omit flags
+* 需要更低内存与最小体积 → `TS_VARIANT=tiny`
+  Lowest RAM and smallest size → `TS_VARIANT=tiny`
 
-* 遇到运行问题 → 尝试禁用 UPX
-  Runtime issues → try disabling UPX
+* 闪存充裕且不要 UPX 解压开销 → `TS_VARIANT=full`
+  Ample flash without UPX overhead → `TS_VARIANT=full`
+
+* 需要自定义裁剪标签 → 传入 `GO_PKG_TAGS=...` 覆盖动态解析
+  Custom tag set → pass `GO_PKG_TAGS=...` to override dynamic resolution
 
 * 仅用于标准打包 → 删除额外二进制导出
   Standard packaging only → remove extra binary export

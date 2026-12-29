@@ -20,10 +20,11 @@ description: 为 OpenWrt 24.10 构建 .ipk 包 — 前提条件、构建过程�
 ./build_scripts/build_ipk.sh <版本> <目标架构>
 ```
 
-### 示例
+通过 `TS_VARIANTS` 环境变量可一次构建多个变体（默认 `standard`）：
 
 ```sh
-./build_scripts/build_ipk.sh 1.100.0 x86_64
+./build_scripts/build_ipk.sh 1.106.7 x86_64
+TS_VARIANTS="standard tiny full" ./build_scripts/build_ipk.sh 1.106.7 x86_64
 ```
 
 ## 构建过程
@@ -32,13 +33,13 @@ description: 为 OpenWrt 24.10 构建 .ipk 包 — 前提条件、构建过程�
 2. 复制优化的 `package/tailscale/` 到 SDK 中
 3. 设置 Go 交叉编译工具链
 4. 使用优化参数编译
-5. 应用 UPX 压缩（mips64/riscv64/loongarch64 除外）
-6. 生成包到 `bin/packages/<arch>/base/`
+5. 按变体处理 UPX：`standard` 与 `tiny` 应用 UPX 压缩（`mips64`/`riscv64`/`loongarch64` 除外），`full` 跳过 UPX
+6. 按变体输出包与索引到 `bin/variants/<variant>/<arch>/`
 
 ## 输出
 
-- `tailscale_<版本>_<架构>.ipk` — 可安装的软件包
-- 二进制使用 UPX `--best --lzma` 压缩
+- `tailscale-<版本>-r<release>.ipk` — 可安装的软件包
+- `standard` / `tiny` 中的二进制默认使用 UPX `--best --lzma` 压缩（含裸 `tailscaled`）；`full` 不压缩且不单独输出裸 `tailscaled`
 
 ## 架构说明
 

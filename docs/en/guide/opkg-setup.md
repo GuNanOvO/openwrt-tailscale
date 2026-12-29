@@ -24,17 +24,32 @@ Or manually download the public key file and add it via opkg-key.
 > The OPKG public key is stored in `/etc/opkg/keys/` by `opkg-key`. OpenWrt 24.10 and earlier preserve this directory during `sysupgrade` (firmware upgrade) by default via `/lib/upgrade/keep.d/opkg`, so no additional configuration is needed.
 
 ## **Step 2:** Add the repository
-### Add the repository to your OpenWrt configuration:  
-Run the following command on your OpenWrt device:  
-```sh
+### Choose one variant and add its feed to your OpenWrt configuration:
+
+All three feeds share the same public key from Step 1 — **configure only one feed** (see [Variants & Selection](/en/guide/variants) if unsure):
+
+::: code-group
+```sh [Standard (Default · UPX)]
 echo "src/gz openwrt-tailscale https://gunanovo.github.io/openwrt-tailscale/$(opkg print-architecture | awk 'NF==3 && $3~/^[0-9]+$/ {print $2}' | tail -1)" \
   >> /etc/opkg/customfeeds.conf
 ```
-Or manually edit /etc/opkg/customfeeds.conf and add the following:  
+
+```sh [Tiny (Low Memory · UPX)]
+echo "src/gz openwrt-tailscale https://gunanovo.github.io/openwrt-tailscale-tiny/$(opkg print-architecture | awk 'NF==3 && $3~/^[0-9]+$/ {print $2}' | tail -1)" \
+  >> /etc/opkg/customfeeds.conf
+```
+
+```sh [Full (Ample Flash · No UPX)]
+echo "src/gz openwrt-tailscale https://gunanovo.github.io/openwrt-tailscale-full/$(opkg print-architecture | awk 'NF==3 && $3~/^[0-9]+$/ {print $2}' | tail -1)" \
+  >> /etc/opkg/customfeeds.conf
+```
+:::
+
+Or manually edit `/etc/opkg/customfeeds.conf` and add the matching line, for example:
 ```
 src/gz openwrt-tailscale https://gunanovo.github.io/openwrt-tailscale/{your-device-architecture}
 ```
-Replace {your-device-architecture} with your device architecture. Use opkg print-architecture to find it.  
+Replace `{your-device-architecture}` with your device architecture (check with `opkg print-architecture`).
 
 ## **Step 3:** Install Tailscale
 ### Choose your preferred method to install Tailscale:

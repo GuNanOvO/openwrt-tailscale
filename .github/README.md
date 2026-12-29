@@ -15,9 +15,9 @@
 
 ### This repository provides:
 
-* The latest and smaller **Tailscale ipk packages** and **Tailscale apk packages** for multiple architectures
-* One-click installation scripts supporting **persistent installation** and **temporary installation** on your OpenWrt 24.10 or OpenWrt 25.12 device
-* An **OPKG and APK feed** for easier and continuous updates ➡️ [ [Smaller Tailscale Repo](https://gunanovo.github.io/openwrt-tailscale/) ]
+* The latest and smaller **Tailscale `.ipk` / `.apk` packages** across three variants (**Standard**, **Tiny**, **Full**) — see [Build Variants](./VARIANTS.md)
+* One-click installation scripts supporting **persistent installation** and **temporary installation** on OpenWrt 24.10- (OPKG) and OpenWrt 25.12+ (APK)
+* **OPKG & APK feeds** for continuous updates ➡️ [ [Documentation & Packages](https://gunanovo.github.io/openwrt-tailscale/) ]
 
 ---
 
@@ -27,13 +27,13 @@
 > Please read the following before use
 > **Requirements:**
 >
-> * **Storage**: Less than 8MB (except `mips64`, `riscv64`, `loongarch64`)
-> * **RAM**: About 60MB (runtime)
+> * **Storage (installed)**: `~4.7 MB` (Tiny), `~7.6 MB` (Standard), or `~27–30 MB` (Full, `~11 MB` download)
+> * **RAM**: About 60MB (runtime); for low-RAM devices, pick **Tiny** or **Full** in [Build Variants](./VARIANTS.md)
 > * **Network**: Ability to access GitHub
 >
 > **Notes:**
 >
-> * Devices with less than 256MB RAM may fail to run Tailscale; see [About memory usage](https://github.com/GuNanOvO/openwrt-tailscale/issues/17)
+> * Devices with less than 256MB RAM may OOM with Standard (UPX); see [Build Variants](./VARIANTS.md) and [About memory usage](https://github.com/GuNanOvO/openwrt-tailscale/issues/17)
 > * Temporary installation heavily depends on network stability and is less reliable — recommended only for devices where persistent installation is impossible
 > * Most devices/architectures are untested; if you encounter issues, please open an issue and I will respond as soon as possible
 
@@ -47,13 +47,15 @@ wget -O /usr/sbin/install.sh https://raw.githubusercontent.com/GuNanOvO/openwrt-
 
 #### Add OPKG/APK Feed
 
-See the [feed branch README](https://github.com/GuNanOvO/openwrt-tailscale/tree/feed) or the repository page: [Smaller Tailscale Repository For OpenWrt](https://gunanovo.github.io/openwrt-tailscale/)
+Three variant feeds are available (comparison, key setup, and switching steps in [Build Variants](./VARIANTS.md) and [Docs](https://gunanovo.github.io/openwrt-tailscale/)):
 
-Only ipk and apk packages for supported architectures are included.
+- **Standard (Default · UPX)**: `https://gunanovo.github.io/openwrt-tailscale/`
+- **Tiny (Low Memory · UPX)**: `https://gunanovo.github.io/openwrt-tailscale-tiny/`
+- **Full (Ample Flash · No UPX)**: `https://gunanovo.github.io/openwrt-tailscale-full/`
 
 #### Manual ipk/apk Installation
 
-1. Download the ipk or apk package matching your device architecture from [Releases](https://github.com/GuNanOvO/openwrt-tailscale/releases)
+1. Choose your variant ([Build Variants](./VARIANTS.md)) and download the matching `.ipk` or `.apk` from [Releases](https://github.com/GuNanOvO/openwrt-tailscale/releases)
 2. On your OpenWrt device's web UI, go to System → Software → Upload Package, select the downloaded package, and install it
 
 > [!NOTE]
@@ -84,39 +86,24 @@ For easier usage with minimal CLI interaction, you may optionally use the commun
 >    ```bash
 >    procd_set_param env TS_DEBUG_FIREWALL_MODE="$fw_mode"
 >    ```
-> 3. Append `GOGC=10` to the line:
+> 3. Append `GOMEMLIMIT=24MiB GOGC=10` to the line:
 >
 >    ```bash
->    procd_set_param env TS_DEBUG_FIREWALL_MODE="$fw_mode" GOGC=10
+>    procd_set_param env TS_DEBUG_FIREWALL_MODE="$fw_mode" GOMEMLIMIT=24MiB GOGC=10
 >    ```
 >
-> This makes Tailscale reclaim memory more aggressively.
+> On low-RAM devices, consider switching to **Tiny** or **Full** (see [Build Variants](./VARIANTS.md)) and enabling `zram-swap`.
 > For more details, see issue: [About memory usage](https://github.com/GuNanOvO/openwrt-tailscale/issues/17)
 
 ---
 
 ### Build Optimizations
 
-The following build options are used to minimize Tailscale.
-See [Makefile](../package/tailscale/Makefile) for details:
+Build size and feature pruning are handled dynamically via upstream `cmd/featuretags` per `TS_VARIANT` (`standard`, `tiny`, `full`). See [Makefile](../package/tailscale/Makefile), [resolve-featuretags.sh](../package/tailscale/resolve-featuretags.sh), and [Build Variants](./VARIANTS.md) for details:
 
-* **[TAGS](../package/tailscale/Makefile#L33)**:
-
-```
-ts_include_cli,ts_omit_aws,ts_omit_bird,ts_omit_completion,ts_omit_kube,ts_omit_systray,ts_omit_taildrop,ts_omit_tap,ts_omit_tpm,ts_omit_capture,ts_omit_syspolicy,ts_omit_debugeventbus,ts_omit_webclient
-```
-
-* **[LDFLAGS](../package/tailscale/Makefile#L29)**:
-
-```
--s -w
-```
-
-Binary compression is performed using [UPX](https://upx.github.io/) with:
-
-```
---best --lzma
-```
+* **Feature pruning**: resolved from upstream `cmd/featuretags` (full OpenWrt features on `standard`/`full`; core routing only on `tiny`)
+* **[LDFLAGS](../package/tailscale/Makefile#L49)**: `-s -w`
+* **[UPX](https://upx.github.io/) (`--best --lzma`)**: enabled on `standard` and `tiny` (except `mips64*`, `riscv64*`, `loongarch64*`); disabled on `full`
 
 ---
 

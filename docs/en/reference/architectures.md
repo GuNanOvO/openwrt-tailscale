@@ -56,7 +56,7 @@ This repository builds packages for **33 OpenWrt targets** using the official Op
 
 ## UPX Compression
 
-UPX compression is disabled on `mips64*`, `riscv64*`, and `loongarch64*` due to compatibility issues. All other architectures are UPX-compressed to reduce binary size.
+In **Standard** and **Tiny** builds, UPX compression is disabled on `mips64*`, `riscv64*`, and `loongarch64*` due to compatibility issues while other architectures are UPX-compressed. **Full** disables UPX on all architectures.
 
 ## Browse All Packages
 

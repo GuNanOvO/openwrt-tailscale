@@ -24,17 +24,32 @@ opkg-key add /tmp/key-build.pub
 > OPKG 公钥会由 `opkg-key` 保存到 `/etc/opkg/keys/`。OpenWrt 24.10 及更早版本默认会通过 `/lib/upgrade/keep.d/opkg` 在 `sysupgrade`（固件升级）时保留该目录，无需额外配置。
 
 ## **第二步：** 添加软件源
-### 将软件源添加到你的 OpenWrt 配置中：  
-在你的 OpenWrt 设备上执行以下命令：  
-```sh
+### 选择一个变体并将软件源添加到你的 OpenWrt 配置中：
+
+三个软件源共用第一步导入的同一个公钥，**请只添加其中一个**（不知道选哪个？查看 [变体与选型](/zh/guide/variants)）：
+
+::: code-group
+```sh [Standard（默认 · UPX）]
 echo "src/gz openwrt-tailscale https://gunanovo.github.io/openwrt-tailscale/$(opkg print-architecture | awk 'NF==3 && $3~/^[0-9]+$/ {print $2}' | tail -1)" \
   >> /etc/opkg/customfeeds.conf
 ```
-或者手动编辑 /etc/opkg/customfeeds.conf 文件添加以下内容：  
+
+```sh [Tiny（低内存 · UPX）]
+echo "src/gz openwrt-tailscale https://gunanovo.github.io/openwrt-tailscale-tiny/$(opkg print-architecture | awk 'NF==3 && $3~/^[0-9]+$/ {print $2}' | tail -1)" \
+  >> /etc/opkg/customfeeds.conf
+```
+
+```sh [Full（大闪存/低匿名内存 · 无 UPX）]
+echo "src/gz openwrt-tailscale https://gunanovo.github.io/openwrt-tailscale-full/$(opkg print-architecture | awk 'NF==3 && $3~/^[0-9]+$/ {print $2}' | tail -1)" \
+  >> /etc/opkg/customfeeds.conf
+```
+:::
+
+或者手动编辑 `/etc/opkg/customfeeds.conf` 添加对应地址，例如：
 ```
 src/gz openwrt-tailscale https://gunanovo.github.io/openwrt-tailscale/{你的设备架构}
 ```
-请注意替换 {你的设备架构} 为你的设备架构，可使用 opkg print-architecture 查看设备架构。  
+请注意将 `{你的设备架构}` 替换为你的设备架构，可使用 `opkg print-architecture` 查看。
 
 ## **第三步：** 安装 Tailscale
 ### 选择你喜欢的方式安装 Tailscale：

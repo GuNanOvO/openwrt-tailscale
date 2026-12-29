@@ -28,17 +28,32 @@ grep -qxF '/etc/apk/keys/gunanovo@github.io.pub' /etc/sysupgrade.conf || \
 You can verify it is included with `sysupgrade -l | grep gunanovo` (lists files included in the upgrade backup).
 
 ## **Step 2:** Add the repository
-### Add the repository to your OpenWrt configuration:  
-Run the following command on your OpenWrt device:  
-```sh
+### Choose one variant and add its feed to your OpenWrt configuration:
+
+All three feeds share the same public key from Step 1 — **configure only one feed** (see [Variants & Selection](/en/guide/variants) if unsure):
+
+::: code-group
+```sh [Standard (Default · UPX)]
 echo "https://gunanovo.github.io/openwrt-tailscale/$(cat /etc/apk/arch)/packages.adb" \
   >> /etc/apk/repositories.d/customfeeds.list
 ```
-Or manually edit /etc/apk/repositories.d/customfeeds.list and add the following:  
+
+```sh [Tiny (Low Memory · UPX)]
+echo "https://gunanovo.github.io/openwrt-tailscale-tiny/$(cat /etc/apk/arch)/packages.adb" \
+  >> /etc/apk/repositories.d/customfeeds.list
+```
+
+```sh [Full (Ample Flash · No UPX)]
+echo "https://gunanovo.github.io/openwrt-tailscale-full/$(cat /etc/apk/arch)/packages.adb" \
+  >> /etc/apk/repositories.d/customfeeds.list
+```
+:::
+
+Or manually edit `/etc/apk/repositories.d/customfeeds.list` and add the matching line, for example:
 ```
 https://gunanovo.github.io/openwrt-tailscale/{your-device-architecture}/packages.adb
 ```
-Replace {your-device-architecture} with your device architecture. Use cat /etc/apk/arch to find it.  
+Replace `{your-device-architecture}` with your device architecture (check with `cat /etc/apk/arch`).
 
 ## **Step 3:** Install Tailscale
 ### Choose your preferred method to install Tailscale:

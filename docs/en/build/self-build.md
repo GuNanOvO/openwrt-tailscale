@@ -40,12 +40,13 @@ The second argument points to a local checkout of this repository, mounted via `
 
 | Option | Description |
 |--------|-------------|
+| `--variant <name>` | Select build variant: `standard` (default), `tiny`, or `full` |
 | `--no-compile` | Set up the feed and select the package only, no compilation (implies `--no-index`) |
 | `--no-index` | Skip `make package/index` |
 | `--go-version <ver>` | Pin the Go toolchain version (default: auto-detect latest stable) |
 | `-h` / `--help` | Show full help |
 
-Environment variables: `JOBS` (parallel jobs), `REPO_URL` (mirror URL), `GO_VERSION` (pinned Go version).
+Environment variables: `TS_VARIANT` (same as `--variant`), `JOBS` (parallel jobs), `REPO_URL` (mirror URL), `GO_VERSION` (pinned Go version).
 
 ### Process
 

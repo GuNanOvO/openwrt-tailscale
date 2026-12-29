@@ -28,17 +28,32 @@ grep -qxF '/etc/apk/keys/gunanovo@github.io.pub' /etc/sysupgrade.conf || \
 可通过 `sysupgrade -l | grep gunanovo`（列出升级时会备份的文件）确认公钥已纳入备份列表。
 
 ## **第二步：** 添加软件源
-### 将软件源添加到你的 OpenWrt 配置中：  
-在你的 OpenWrt 设备上执行以下命令：  
-```sh
+### 选择一个变体并将软件源添加到你的 OpenWrt 配置中：
+
+三个软件源共用第一步导入的同一个公钥，**请只添加其中一个**（不知道选哪个？查看 [变体与选型](/zh/guide/variants)）：
+
+::: code-group
+```sh [Standard（默认 · UPX）]
 echo "https://gunanovo.github.io/openwrt-tailscale/$(cat /etc/apk/arch)/packages.adb" \
   >> /etc/apk/repositories.d/customfeeds.list
 ```
-或者手动编辑 /etc/apk/repositories.d/customfeeds.list 文件添加以下内容：  
+
+```sh [Tiny（低内存 · UPX）]
+echo "https://gunanovo.github.io/openwrt-tailscale-tiny/$(cat /etc/apk/arch)/packages.adb" \
+  >> /etc/apk/repositories.d/customfeeds.list
+```
+
+```sh [Full（大闪存/低匿名内存 · 无 UPX）]
+echo "https://gunanovo.github.io/openwrt-tailscale-full/$(cat /etc/apk/arch)/packages.adb" \
+  >> /etc/apk/repositories.d/customfeeds.list
+```
+:::
+
+或者手动编辑 `/etc/apk/repositories.d/customfeeds.list` 添加对应地址，例如：
 ```
 https://gunanovo.github.io/openwrt-tailscale/{你的设备架构}/packages.adb
 ```
-请注意替换 {你的设备架构} 为你的设备架构，可使用 cat /etc/apk/arch 查看设备架构。  
+请注意将 `{你的设备架构}` 替换为你的设备架构，可使用 `cat /etc/apk/arch` 查看。
 
 ## **第三步：** 安装 Tailscale
 ### 选择你喜欢的方式安装 Tailscale：

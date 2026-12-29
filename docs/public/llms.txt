@@ -1,0 +1,84 @@
+# Tailscale for OpenWrt (openwrt-tailscale)
+
+> Up-to-date Tailscale IPK (OpenWrt <= 24.10) and APK (OpenWrt >= 25.12) packages and one-click installer scripts for 33 OpenWrt architectures, split into three build variants: `standard`, `tiny`, and `full`.
+
+## Step 1: Probe Target OpenWrt Device
+
+Run these read-only checks on the router before choosing a variant or install method:
+
+```sh
+cat /etc/openwrt_release
+command -v apk opkg
+cat /etc/apk/arch 2>/dev/null || opkg print-architecture | awk '$2 !~ /^(all|noarch)$/ {print $2; exit}'
+free -m
+df -m /overlay /
+```
+
+## Step 2: Choose Build Variant
+
+| Variant | Feed Base URL | Installed Size | Download Size | Non-Reclaimable RAM (`Anon+Shmem`) | Features & Modes |
+|---|---|---|---|---|---|
+| `standard` | `https://gunanovo.github.io/openwrt-tailscale/` | ~7.6 MB | ~7.6 MB | ~41 MiB | Full OpenWrt features (SSH, Serve/Funnel, Peer Relay, Taildrop). Supports persistent, temp, binary. |
+| `tiny` | `https://gunanovo.github.io/openwrt-tailscale-tiny/` | ~4.7 MB | ~4.7 MB | ~27 MiB | Core Tailscale, Subnet Router, Exit Node, MagicDNS, `iptables`/`nftables` only. Best for tight RAM & tight flash. Supports persistent, temp, binary. |
+| `full` | `https://gunanovo.github.io/openwrt-tailscale-full/` | ~27–30 MB | ~11 MB | ~14 MiB | Same features as `standard`, no UPX (needs > 30 MB free flash). **Persistent `.ipk`/`.apk` only.** |
+
+## Step 3: Deploy or Switch
+
+### Option A: One-Click Installer (Non-Interactive)
+
+Use `install_en.sh` (international / direct) or `install.sh` (Mainland China proxy fallback):
+
+```sh
+wget -O /usr/sbin/install.sh https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/install_en.sh
+chmod +x /usr/sbin/install.sh
+sh /usr/sbin/install.sh --variant standard --persistent-install --yes
+# Examples:
+# sh /usr/sbin/install.sh --variant tiny --persistent-install --yes
+# sh /usr/sbin/install.sh --variant full --persistent-install --yes
+# sh /usr/sbin/install.sh --variant tiny --bin-install /mnt/usb --yes
+# sh /usr/sbin/install.sh --variant tiny --update --yes
+```
+
+### Option B: Native Signed Feed
+
+- **OpenWrt >= 25.12 (APK)**:
+  ```sh
+  wget -O /etc/apk/keys/gunanovo@github.io.pub https://gunanovo.github.io/openwrt-tailscale/key-build.rsa.pub
+  grep -qxF '/etc/apk/keys/gunanovo@github.io.pub' /etc/sysupgrade.conf || echo '/etc/apk/keys/gunanovo@github.io.pub' >> /etc/sysupgrade.conf
+  echo "https://gunanovo.github.io/openwrt-tailscale/$(cat /etc/apk/arch)/packages.adb" > /etc/apk/repositories.d/customfeeds.list
+  apk update && apk add tailscale
+  ```
+- **OpenWrt <= 24.10 (OPKG)**:
+  ```sh
+  wget -O /tmp/key-build.pub https://gunanovo.github.io/openwrt-tailscale/key-build.pub && opkg-key add /tmp/key-build.pub
+  ARCH=$(opkg print-architecture | awk '$2 !~ /^(all|noarch)$/ {print $2; exit}')
+  echo "src/gz openwrt-tailscale https://gunanovo.github.io/openwrt-tailscale/$ARCH" > /etc/opkg/customfeeds.conf
+  opkg update && opkg install tailscale
+  ```
+  (Replace `openwrt-tailscale` in the feed URL with `openwrt-tailscale-tiny` or `openwrt-tailscale-full` as needed; all three share the same signing keys.)
+
+## Guardrails (Do Not Violate)
+
+- **Never enable multiple variant feeds simultaneously**: all three repos ship package name `tailscale`. Replace the feed URL when switching.
+- **Non-interactive shells**: always pass `--yes`; never pass `--custom-proxy` without a TTY (`install.sh` only).
+- **`full` is persistent `.ipk`/`.apk` only**: never combine `--variant full` with `--temp-install`, `--bin-install`, or `--download-only`, and verify > 30 MB free flash before installing.
+- **OpenWrt 25.12.0 (`apk-tools 3.0.2`) feed switching**: do **not** run `apk add --force-reinstall` (unrecognized option on 3.0.2) or `apk upgrade --available` (upgrades all system packages). Replace the feed URL, then run `apk update && apk del tailscale && apk add tailscale` (`/etc/config/tailscale` and `/etc/tailscale/tailscaled.state` are preserved). For OPKG, run `opkg update && opkg install --force-reinstall tailscale`.
+- **Tight RAM (`< 45 MB` free)**: prefer `tiny` (or `full` if flash >= 35 MB), enable `zram-swap`, and optionally set `GOMEMLIMIT=24MiB GOGC=10` via `procd_set_param env` in `/etc/init.d/tailscale`.
+
+## Documentation (Raw Markdown)
+
+- [Variant Comparison & Feed Switching (EN)](https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/.github/VARIANTS.md)
+- [Variant Comparison & Feed Switching (ZH)](https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/.github/VARIANTS_zh.md)
+- [Install Script Reference (EN)](https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/docs/en/guide/install-script.md)
+- [Install Script Reference (ZH)](https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/docs/zh/guide/install-script.md)
+- [APK Setup 25.12+ (EN)](https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/docs/en/guide/apk-setup.md)
+- [OPKG Setup 24.10- (EN)](https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/docs/en/guide/opkg-setup.md)
+- [Post-Install Configuration (EN)](https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/docs/en/guide/post-install.md)
+- [Memory Optimization / OOM (EN)](https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/docs/en/guide/oom.md)
+- [FAQ (EN)](https://raw.githubusercontent.com/GuNanOvO/openwrt-tailscale/main/docs/en/reference/faq.md)
+
+## Machine-Readable Package Manifests
+
+- [Standard Manifest](https://gunanovo.github.io/openwrt-tailscale/package-manifest.json)
+- [Tiny Manifest](https://gunanovo.github.io/openwrt-tailscale-tiny/package-manifest.json)
+- [Full Manifest](https://gunanovo.github.io/openwrt-tailscale-full/package-manifest.json)

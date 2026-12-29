@@ -46,7 +46,7 @@ export default defineConfig({
       label: 'English',
       lang: 'en-US',
       title: 'Smaller Tailscale for OpenWrt',
-      description: 'Optimized Tailscale repository for OpenWrt — smaller IPK & APK packages with UPX compression',
+      description: 'OpenWrt Tailscale repositories — Standard (UPX), Tiny (Low Memory), and Full (No UPX) IPK & APK packages',
       head: [
         ['link', { rel: 'icon', href: '/openwrt-tailscale/favicon.ico' }],
         ['meta', { name: 'keywords', content: 'OpenWrt, Tailscale, APK, IPK, smaller packages, optimized tailscale, UPX, VPN, OpenWrt 25.12, OpenWrt 24.10' }],
@@ -56,6 +56,7 @@ export default defineConfig({
           { text: 'Quick Start', link: '/en/guide/quick-start' },
           { text: 'Guide', items: [
             { text: 'Introduction', link: '/en/guide/introduction' },
+            { text: 'Build Variants', link: '/en/guide/variants' },
             { text: 'APK Install (25.12+)', link: '/en/guide/apk-setup' },
             { text: 'OPKG Install (24.10-)', link: '/en/guide/opkg-setup' },
             { text: 'One-Click Script', link: '/en/guide/install-script' },
@@ -86,6 +87,7 @@ export default defineConfig({
             { text: 'Guide', items: [
               { text: 'Introduction', link: '/en/guide/introduction' },
               { text: 'Quick Start', link: '/en/guide/quick-start' },
+              { text: 'Build Variants', link: '/en/guide/variants' },
               { text: 'APK Install (25.12+)', link: '/en/guide/apk-setup' },
               { text: 'OPKG Install (24.10-)', link: '/en/guide/opkg-setup' },
               { text: 'One-Click Script', link: '/en/guide/install-script' },
@@ -117,7 +119,7 @@ export default defineConfig({
       label: '简体中文',
       lang: 'zh-CN',
       title: '适用于 OpenWrt 的精简 Tailscale',
-      description: '适用于 OpenWrt 的 最新的、更小的 Tailscale 软件源 — 使用 UPX 压缩的更小 IPK 和 APK 软件包',
+      description: '适用于 OpenWrt 的 Tailscale 软件源 — 提供标准版 (UPX)、极限精简版 (Tiny) 与无压缩完整版 (Full) IPK/APK 软件包',
       head: [
         ['link', { rel: 'icon', href: '/openwrt-tailscale/favicon.ico' }],
         ['meta', { name: 'keywords', content: 'OpenWrt, Tailscale, APK, IPK, OpenWrt 25.12, OpenWrt 24.10, Tailscale APK, Tailscale IPK, Tailscale Repository, OpenWrt Software Feed, smaller packages, optimized tailscale, upx compression, VPN for OpenWrt, tailscale for openwrt, install tailscale on openwrt,Tailscale 官方源, OpenWrt 安装 Tailscale, 轻量版 Tailscale, tailscale-openwrt, custom tailscale repo, opkg, apk index,latest tailscale, 最新 的 tailscale' }],
@@ -127,6 +129,7 @@ export default defineConfig({
           { text: '快速开始', link: '/zh/guide/quick-start' },
           { text: '指南', items: [
             { text: '项目简介', link: '/zh/guide/introduction' },
+            { text: '版本说明', link: '/zh/guide/variants' },
             { text: 'APK 安装 (25.12+)', link: '/zh/guide/apk-setup' },
             { text: 'OPKG 安装 (24.10-)', link: '/zh/guide/opkg-setup' },
             { text: '一键式脚本安装', link: '/zh/guide/install-script' },
@@ -157,6 +160,7 @@ export default defineConfig({
             { text: '配置指南', items: [
               { text: '项目简介', link: '/zh/guide/introduction' },
               { text: '快速开始', link: '/zh/guide/quick-start' },
+              { text: '版本说明', link: '/zh/guide/variants' },
               { text: 'APK 安装 (25.12+)', link: '/zh/guide/apk-setup' },
               { text: 'OPKG 安装 (24.10-)', link: '/zh/guide/opkg-setup' },
               { text: '一键式脚本安装', link: '/zh/guide/install-script' },

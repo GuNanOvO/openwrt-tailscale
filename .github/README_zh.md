@@ -15,9 +15,9 @@
 
 ### 本项目提供以下内容：
 
-* 适用于多种架构的、最新的、更小的 **Tailscale.ipk** 和 **Tailscale.apk** 软件包
-* 一键安装脚本，支持 **持久化安装**、**临时安装** Tailscale 至你的 OpenWrt 24.10 或 OpenWrt 25.12 设备
-* **OPKG 和 APK 软件源**，更简单、更加方便持续更新 ➡️ [ [Smaller Tailscale Repo](https://gunanovo.github.io/openwrt-tailscale/) ]
+* 适用于多种架构的、最新的、更小的 **Tailscale `.ipk` / `.apk`** 软件包，提供 **Standard**、**Tiny** 与 **Full** 三种版本 — 详见 [版本说明](./VARIANTS_zh.md)
+* 一键安装脚本，支持 **持久化安装**、**临时安装** Tailscale 至你的 OpenWrt 24.10- (OPKG) 或 OpenWrt 25.12+ (APK) 设备
+* **OPKG 和 APK 软件源**，方便持续更新 ➡️ [ [文档站与软件包](https://gunanovo.github.io/openwrt-tailscale/) ]
 
 ---
 
@@ -27,13 +27,13 @@
 > 请在使用前阅读以下内容  
 > **需求说明:**
 >
-> * **存储空间**：小于 8MB (除`mips64` `riscv64` `loongarch64`)；  
-> * **运行内存**：大约 60MB (运行时)；  
-> * **网络环境**：能够访问 GitHub 或代理镜像站；  
+> * **存储空间（安装后）**：Tiny 约 `4.7 MB`，Standard 约 `7.6 MB`，Full 约 `27–30 MB`（下载包约 `11 MB`）；
+> * **运行内存**：大约 60MB (运行时)；低内存设备请参考 [版本说明](./VARIANTS_zh.md) 选用 **Tiny** 或 **Full**；
+> * **网络环境**：能够访问 GitHub 或代理镜像站；
 > 
 > **注意事项:**
 >
-> * 运行内存小于 256MB 的设备可能无法运行，详见[关于内存占用](https://github.com/GuNanOvO/openwrt-tailscale/issues/17)；  
+> * 运行内存小于 256MB 的设备使用 Standard（UPX）可能触发 OOM，详见 [版本说明](./VARIANTS_zh.md) 与 [关于内存占用](https://github.com/GuNanOvO/openwrt-tailscale/issues/17)；  
 > * 临时安装高度依赖于网络环境，可靠性较低！建议仅用于无法持久安装的设备；  
 > * 多数设备或架构未经过测试，如果您测试不可用，烦请提出issues,我会尽快与您沟通进行修复；  
 
@@ -79,13 +79,15 @@ wget -O /usr/bin/install.sh https://raw.githubusercontent.com/GuNanOvO/openwrt-t
 
 #### 添加软件源：
 
-详见本项目分支 [软件源分支](https://github.com/GuNanOvO/openwrt-tailscale/tree/feed) 或本项目软件源页面 [Smaller Tailscale Repository For OpenWrt](https://gunanovo.github.io/openwrt-tailscale/)
+提供三个版本软件源（差异对比、公钥导入与切换方式详见 [版本说明](./VARIANTS_zh.md) 与 [文档站](https://gunanovo.github.io/openwrt-tailscale/)）：
 
-仅包含受支持的架构的包
+- **Standard（默认 · UPX）**：`https://gunanovo.github.io/openwrt-tailscale/`
+- **Tiny（低内存 · UPX）**：`https://gunanovo.github.io/openwrt-tailscale-tiny/`
+- **Full（大闪存 · 无 UPX）**：`https://gunanovo.github.io/openwrt-tailscale-full/`
 
 #### 自行安装ipk或apk软件包：
 
-1. 于本项目 [Releases](https://github.com/GuNanOvO/openwrt-tailscale/releases) 下载与您设备对应架构的ipk或apk软件包；
+1. 参考 [版本说明](./VARIANTS_zh.md) 选好版本后，于本项目 [Releases](https://github.com/GuNanOvO/openwrt-tailscale/releases) 下载对应架构的 `.ipk` 或 `.apk` 软件包；
 2. 可以于OpenWrt设备后台网页界面 -> 系统 -> 软件包
    -> 上传软件包，选择您下载的软件包进行上传并安装；
 
@@ -118,38 +120,24 @@ wget -O /usr/bin/install.sh https://raw.githubusercontent.com/GuNanOvO/openwrt-t
 >     ```bash
 >     procd_set_param env TS_DEBUG_FIREWALL_MODE="$fw_mode"  
 >     ```
->  3. 在该行后方加上参数 `GOGC=10` 
+>  3. 在该行后方加上参数 `GOMEMLIMIT=24MiB GOGC=10` 
 >
 >     ```bash
->     procd_set_param env TS_DEBUG_FIREWALL_MODE="$fw_mode" GOGC=10  
+>     procd_set_param env TS_DEBUG_FIREWALL_MODE="$fw_mode" GOMEMLIMIT=24MiB GOGC=10  
 >     ```
 >
-> 该参数将使tailscale更积极地回收内存  
+> 低内存设备建议优先改用 **Tiny** 或 **Full**（详见 [版本说明](./VARIANTS_zh.md)），并配合 `zram-swap`。  
 > 更多信息，可查看issues：[关于内存占用](https://github.com/GuNanOvO/openwrt-tailscale/issues/17)
 
 ---
 
 ### 编译优化：
 
-使用了下列编译参数，精简了tailscale，详见[Makefile](../package/tailscale/Makefile)：
+按 `TS_VARIANT`（`standard` / `tiny` / `full`）通过上游 `cmd/featuretags` 裁剪特性，详见 [Makefile](../package/tailscale/Makefile)、[resolve-featuretags.sh](../package/tailscale/resolve-featuretags.sh) 与 [版本说明](./VARIANTS_zh.md)：
 
-* **[TAGS](../package/tailscale/Makefile#L33)**:  
-
-``` text
-ts_include_cli,ts_omit_aws,ts_omit_bird,ts_omit_completion,ts_omit_kube,ts_omit_systray,ts_omit_taildrop,ts_omit_tap,ts_omit_tpm,ts_omit_capture,ts_omit_syspolicy,ts_omit_debugeventbus,ts_omit_webclient
-```
-
-* **[LDFLAGS](../package/tailscale/Makefile#L29)**:
-
-``` text
--s -w
-```
-
-使用了[UPX](https://upx.github.io/)二进制文件压缩技术，并使用了以下参数，详见[Makefile](../package/tailscale/Makefile#L67-L76)：
-
-``` text
---best --lzma
-```
+* **特性裁剪**：基于上游 `cmd/featuretags` 解析（`standard`/`full` 保留 OpenWrt 完整功能，`tiny` 仅保留核心路由）
+* **[LDFLAGS](../package/tailscale/Makefile#L49)**：`-s -w`
+* **[UPX](https://upx.github.io/)（`--best --lzma`）**：`standard` 与 `tiny` 启用（`mips64*`、`riscv64*`、`loongarch64*` 除外），`full` 禁用
 
 ---
 
