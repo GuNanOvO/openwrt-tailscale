@@ -43,6 +43,36 @@ const recommendation = computed(() => {
     return null
   }
 
+  if (ram < 14) {
+    return {
+      variant: null,
+      badge: isEn.value ? 'Insufficient Free RAM' : '空闲内存严重不足',
+      title: isEn.value ? 'Insufficient Free RAM to Run Tailscale' : '空闲内存不足，无法稳定运行 Tailscale',
+      tone: 'danger',
+      feedUrl: null,
+      footprint: null,
+      installMode: isEn.value
+        ? 'Free up RAM first (≥ 14 MiB needed even for uncompressed Full) or use a higher-RAM device'
+        : '请先释放内存（未压缩 Full 至少需约 14 MiB 不可回收内存）或更换更大内存设备',
+      reasons: isEn.value
+        ? [
+            `Only ${ram} MB free RAM is below the ~14 MiB non-reclaimable startup baseline of uncompressed Full (and far below UPX builds' ~27–41 MiB).`,
+            'Tailscale is likely to fail to start or trigger immediate OOM kills at this memory level.',
+          ]
+        : [
+            `当前空闲内存仅 ${ram} MB，已低于未压缩 Full 的约 14 MiB 不可回收启动基线（更远低于 UPX 版的 ~27–41 MiB）。`,
+            '在此内存水平下强行启动极易触发 OOM 杀死或无法拉起服务。',
+          ],
+      tips: isEn.value
+        ? [
+            'Stop unused services/radios and enable zram-swap to free memory first; if flash ≥ 35 MB (or via USB overlay), re-evaluate Full once free RAM reaches ≥ 14 MiB.',
+          ]
+        : [
+            '建议先停用非必要后台服务并开启 zram-swap 释放内存；在空闲内存达到 ≥ 14 MB 且闪存 ≥ 35 MB（或 U 盘扩容）后，再考虑安装 Full 变体。',
+          ],
+    }
+  }
+
   const feeds = {
     standard: 'https://gunanovo.github.io/openwrt-tailscale/',
     tiny: 'https://gunanovo.github.io/openwrt-tailscale-tiny/',
@@ -785,7 +815,6 @@ const oomGuideLink = computed(() => withBase(isEn.value ? '/en/guide/oom' : '/zh
 .preset-row {
   display: flex;
   flex-wrap: wrap;
-  flex-wrap: balance;
   gap: 6px;
   margin-top: 2px;
 }

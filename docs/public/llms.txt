@@ -18,9 +18,9 @@ df -m /overlay /
 
 | Variant | Feed Base URL | Installed Size | Download Size | Non-Reclaimable RAM (`Anon+Shmem`) | Features & Modes |
 |---|---|---|---|---|---|
-| `standard` | `https://gunanovo.github.io/openwrt-tailscale/` | ~7.6 MB | ~7.6 MB | ~32 MiB | Full OpenWrt features (SSH, Serve/Funnel, Peer Relay, Taildrop). Supports persistent, temp, binary. |
-| `tiny` | `https://gunanovo.github.io/openwrt-tailscale-tiny/` | ~4.7 MB | ~4.7 MB | ~20 MiB | Core Tailscale, Subnet Router, Exit Node, MagicDNS, `iptables`/`nftables` only. Best for tight RAM & tight flash. Supports persistent, temp, binary. |
-| `full` | `https://gunanovo.github.io/openwrt-tailscale-full/` | ~27–30 MB | ~11 MB | ~6 MiB | Same features as `standard`, no UPX (needs > 30 MB free flash). **Persistent `.ipk`/`.apk` only.** |
+| `standard` | `https://gunanovo.github.io/openwrt-tailscale/` | ~7.6 MB | ~7.6 MB | ~41 MiB | Full OpenWrt features (SSH, Serve/Funnel, Peer Relay, Taildrop). Supports persistent, temp, binary. |
+| `tiny` | `https://gunanovo.github.io/openwrt-tailscale-tiny/` | ~4.7 MB | ~4.7 MB | ~27 MiB | Core Tailscale, Subnet Router, Exit Node, MagicDNS, `iptables`/`nftables` only. Best for tight RAM & tight flash. Supports persistent, temp, binary. |
+| `full` | `https://gunanovo.github.io/openwrt-tailscale-full/` | ~27–30 MB | ~11 MB | ~14 MiB | Same features as `standard`, no UPX (needs > 30 MB free flash). **Persistent `.ipk`/`.apk` only.** |
 
 ## Step 3: Deploy or Switch
 

@@ -56,7 +56,6 @@ export default defineConfig({
           { text: 'Quick Start', link: '/en/guide/quick-start' },
           { text: 'Guide', items: [
             { text: 'Introduction', link: '/en/guide/introduction' },
-            { text: 'Quick Start', link: '/en/guide/quick-start' },
             { text: 'Build Variants', link: '/en/guide/variants' },
             { text: 'APK Install (25.12+)', link: '/en/guide/apk-setup' },
             { text: 'OPKG Install (24.10-)', link: '/en/guide/opkg-setup' },
@@ -130,7 +129,6 @@ export default defineConfig({
           { text: '快速开始', link: '/zh/guide/quick-start' },
           { text: '指南', items: [
             { text: '项目简介', link: '/zh/guide/introduction' },
-            { text: '快速开始', link: '/zh/guide/quick-start' },
             { text: '版本说明', link: '/zh/guide/variants' },
             { text: 'APK 安装 (25.12+)', link: '/zh/guide/apk-setup' },
             { text: 'OPKG 安装 (24.10-)', link: '/zh/guide/opkg-setup' },

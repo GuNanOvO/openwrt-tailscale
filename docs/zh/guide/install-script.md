@@ -141,7 +141,7 @@ sh install.sh --persistent-install --yes
 - 重启后保留，由系统包管理器管理
 - 包含自启动 init 脚本
 - 根据系统下载 `.ipk`（OpenWrt 24.10 及更早）或 `.apk`（OpenWrt 25.12+），并在 `/usr/sbin/.tailscale_variant` 记录当前构建版本
-- 若系统缺少 `libc`、`kmod-tun`、`ca-bundle` 等运行依赖且本地无索引缓存，安装前会自动刷新 `opkg` / `apk` 软件源索引
+- 若系统缺少 `libc`、`kmod-tun`、`ca-bundle` 等运行依赖，安装前会自动刷新 `opkg` / `apk` 软件源索引
 - 兼容 OpenWrt 25.12.0 的 `apk-tools 3.0.2`（自动探测是否支持 `--force-reinstall`；若受反向依赖限制且同哈希重装被跳过导致二进制缺失，会自动通过 `apk extract` 恢复）
 
 ### 临时安装（`--temp-install`）
