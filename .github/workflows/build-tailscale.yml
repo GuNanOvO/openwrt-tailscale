@@ -45,7 +45,7 @@ jobs:
       platforms: ${{ inputs.platforms || '' }}
       ref: ${{ inputs.ref || github.sha }}
       retention_days: ${{ inputs.retention_days || '30' }}
-      sign: true
+      sign: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'repository_dispatch' || inputs.ref == '' || inputs.ref == 'refs/heads/main') }}
       variants: 'standard tiny full'
     secrets:
       USIGN_SECRET_KEY_B64: ${{ secrets.USIGN_SECRET_KEY_B64 }}
@@ -280,8 +280,8 @@ jobs:
 
             printf '%s\n' "$deploy_key" > "$key_file"
             chmod 600 "$key_file"
-            ssh-keyscan -t ed25519 github.com > "$known_hosts" 2>/dev/null
-            test -s "$known_hosts"
+            # Pinned GitHub official SSH Ed25519 host key (from api.github.com/meta)
+            printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$known_hosts"
 
             cd "$work"
             git init

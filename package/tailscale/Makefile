@@ -26,6 +26,9 @@ PKG_BUILD_PARALLEL:=1
 PKG_BUILD_FLAGS:=no-mips16
 
 TS_VARIANT ?= standard
+ifneq ($(words $(TS_VARIANT)),1)
+  $(error Unsupported TS_VARIANT '$(TS_VARIANT)'. Expected one of: standard, tiny, full)
+endif
 ifeq ($(filter $(TS_VARIANT),standard tiny full),)
   $(error Unsupported TS_VARIANT '$(TS_VARIANT)'. Expected one of: standard, tiny, full)
 endif
