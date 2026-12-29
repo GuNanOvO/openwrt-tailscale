@@ -17,6 +17,68 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect build changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      smoke: ${{ steps.filter.outputs.smoke }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Determine whether build smoke is required
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "smoke=true" >> "$GITHUB_OUTPUT"
+            echo "workflow_dispatch: running build smoke"
+            exit 0
+          fi
+
+          base=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="$PR_BASE_SHA"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            base="$PUSH_BEFORE_SHA"
+          fi
+
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+            || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "smoke=true" >> "$GITHUB_OUTPUT"
+            echo "No comparable base commit ($base); defaulting to smoke=true"
+            exit 0
+          fi
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            changed=$(git diff --name-only "${base}...HEAD")
+          else
+            changed=$(git diff --name-only "$base" HEAD)
+          fi
+
+          echo "Changed files:"
+          printf '%s\n' "$changed"
+
+          need_smoke=false
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              *.md) ;;
+              package/*|build_scripts/*|.github/workflows/_build.yml|.github/workflows/ci.yml|.github/scripts/verify-smoke-artifact.sh)
+                need_smoke=true
+                break
+                ;;
+            esac
+          done <<< "$changed"
+
+          echo "smoke=${need_smoke}" >> "$GITHUB_OUTPUT"
+          echo "Decision: smoke=${need_smoke}"
+
   actionlint:
     name: Workflow lint
     runs-on: ubuntu-latest
@@ -123,6 +185,8 @@ jobs:
 
   smoke:
     name: Build smoke (x86_64)
+    needs: [changes]
+    if: ${{ needs.changes.outputs.smoke == 'true' }}
     uses: ./.github/workflows/_build.yml
     with:
       platforms: '["x86_64"]'
@@ -132,7 +196,8 @@ jobs:
 
   smoke_verify:
     name: Verify smoke artifact
-    needs: [smoke]
+    needs: [changes, smoke]
+    if: ${{ needs.changes.outputs.smoke == 'true' && needs.smoke.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -147,24 +212,54 @@ jobs:
   ci_required:
     name: CI required
     if: ${{ !cancelled() }}
-    needs: [actionlint, shellcheck, package_metadata, install_scripts, docs, smoke, smoke_verify]
+    needs: [changes, actionlint, shellcheck, package_metadata, install_scripts, docs, smoke, smoke_verify]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Verify all required jobs succeeded
+        env:
+          SMOKE_REQUIRED: ${{ needs.changes.outputs.smoke }}
         run: |
           set -euo pipefail
           for entry in \
+            "changes=${{ needs.changes.result }}" \
             "actionlint=${{ needs.actionlint.result }}" \
             "shellcheck=${{ needs.shellcheck.result }}" \
             "package-metadata=${{ needs.package_metadata.result }}" \
             "install-scripts=${{ needs.install_scripts.result }}" \
-            "docs=${{ needs.docs.result }}" \
-            "smoke=${{ needs.smoke.result }}" \
-            "smoke-verify=${{ needs.smoke_verify.result }}"; do
+            "docs=${{ needs.docs.result }}"; do
             echo "$entry"
             case "${entry#*=}" in
               success) ;;
               *) echo "required job did not succeed: $entry"; exit 1 ;;
             esac
           done
+
+          case "$SMOKE_REQUIRED" in
+            true)
+              for entry in \
+                "smoke=${{ needs.smoke.result }}" \
+                "smoke-verify=${{ needs.smoke_verify.result }}"; do
+                echo "$entry"
+                case "${entry#*=}" in
+                  success) ;;
+                  *) echo "required smoke job did not succeed: $entry"; exit 1 ;;
+                esac
+              done
+              ;;
+            false)
+              for entry in \
+                "smoke=${{ needs.smoke.result }}" \
+                "smoke-verify=${{ needs.smoke_verify.result }}"; do
+                echo "$entry"
+                case "${entry#*=}" in
+                  skipped|success) ;;
+                  *) echo "unexpected smoke job state when smoke=false: $entry"; exit 1 ;;
+                esac
+              done
+              ;;
+            *)
+              echo "invalid smoke output from changes job: $SMOKE_REQUIRED"
+              exit 1
+              ;;
+          esac
