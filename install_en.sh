@@ -1,13 +1,20 @@
 #!/bin/sh
 
 # Script Information
-SCRIPT_VERSION="v1.1.1"
-SCRIPT_DATE="2025/03/24"
+SCRIPT_VERSION="v1.2.0"
+SCRIPT_DATE="2026/12/29"
 
 # Basic Configuration
 REPO="gunanovo/openwrt-tailscale"
+REPO_TINY="${REPO}-tiny"
+REPO_FULL="${REPO}-full"
+ACTIVE_REPO="${REPO}"
+TAILSCALE_VARIANT="standard"
+TAILSCALE_LOCAL_VARIANT=""
+VARIANT_EXPLICIT="false"
+TAILSCALE_VARIANT_MARKER="/usr/sbin/.tailscale_variant"
 REPO_URL="https://github.com/${REPO}"
-TAILSCALE_URL="https://raw.githubusercontent.com/${REPO}/refs/heads/feed"
+TAILSCALE_URL="https://raw.githubusercontent.com/${ACTIVE_REPO}/refs/heads/feed"
 TAILSCALE_FILE="" # Set by get_tailscale_info
 PACKAGES_TO_CHECK="libc kmod-tun ca-bundle"
 
@@ -17,17 +24,6 @@ TMP_TAILSCALE='#!/bin/sh
 
                 if [ -f "/tmp/tailscale" ]; then
                     /tmp/tailscale "$@"
-                fi'
-# TMP Installation [/usr/sbin/tailscaled]
-TMP_TAILSCALED='#!/bin/sh
-                set -e
-                if [ -f "/tmp/tailscaled" ]; then
-                    exec /tmp/tailscaled "$@"
-                else
-                    # /tmp was cleared (e.g. after reboot): download files only,
-                    # the outer init starts/stops the service
-                    /usr/sbin/install.sh --tempinstall --download-only
-                    exec /tmp/tailscaled "$@"
                 fi'
 
 TAILSCALE_LATEST_VERSION="" # Set by get_tailscale_info
@@ -78,6 +74,49 @@ script_info() {
     echo "│ Update Date: $SCRIPT_DATE                                                                │"
     echo "│ Thank you for using, if it helps, please give a star /<3                               │"
     echo "└────────────────────────────────────────────────────────────────────────────────────────┘"
+}
+
+# Function: Switch build variant (standard / tiny / full)
+set_variant() {
+    local variant="$1"
+    case "$variant" in
+        standard)
+            TAILSCALE_VARIANT="standard"
+            ACTIVE_REPO="$REPO"
+            ;;
+        tiny)
+            TAILSCALE_VARIANT="tiny"
+            ACTIVE_REPO="$REPO_TINY"
+            ;;
+        full)
+            TAILSCALE_VARIANT="full"
+            ACTIVE_REPO="$REPO_FULL"
+            ;;
+        *)
+            echo "[ERROR]: Invalid build variant '$variant'. Use: standard, tiny, or full" >&2
+            return 1
+            ;;
+    esac
+
+    TAILSCALE_URL="https://raw.githubusercontent.com/${ACTIVE_REPO}/refs/heads/feed"
+    return 0
+}
+
+# Function: Auto-select installed variant unless --variant was explicitly passed
+auto_select_installed_variant() {
+    if [ "$VARIANT_EXPLICIT" != "true" ] && [ -n "$TAILSCALE_LOCAL_VARIANT" ]; then
+        set_variant "$TAILSCALE_LOCAL_VARIANT"
+    fi
+}
+
+# Function: Keep cron helper copy in sync when upgrading via newer install script
+sync_cron_script_copy() {
+    if [ -f "/usr/sbin/tailscale-install.sh" ] && [ -f "$0" ]; then
+        if [ "$0" != "/usr/sbin/tailscale-install.sh" ]; then
+            cp "$0" /usr/sbin/tailscale-install.sh 2>/dev/null \
+                && chmod 755 /usr/sbin/tailscale-install.sh 2>/dev/null || true
+        fi
+    fi
 }
 
 # Function: Check Package Manager
@@ -150,6 +189,7 @@ check_tailscale_install_status() {
     local bin_sbin="/usr/sbin/tailscaled"
     local bin_tmp="/tmp/tailscaled"
 
+    TAILSCALE_LOCAL_VARIANT=""
     local has_bin=false
     local has_sbin=false
     local has_tmp=false
@@ -175,12 +215,18 @@ check_tailscale_install_status() {
     fi
 
     if command -v tailscale >/dev/null 2>&1; then
-        local version_output
-        version_output=$(tailscale version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' | head -n 1 | sed 's/-\([0-9][0-9]*\)$/-r\1/')
+        local raw_ver_out version_output
+        raw_ver_out=$(tailscale version 2>/dev/null)
+        version_output=$(printf '%s\n' "$raw_ver_out" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' | head -n 1 | sed 's/-\([0-9][0-9]*\)$/-r\1/')
         if [ -z "$version_output" ]; then
-            version_output=$(tailscale version 2>/dev/null | head -n 1 | tr -d '[:space:]')
+            version_output=$(printf '%s\n' "$raw_ver_out" | head -n 1 | tr -d '[:space:]')
         fi
         [ -n "$version_output" ] && TAILSCALE_LOCAL_VERSION="$version_output"
+        case "$raw_ver_out" in
+            *"(OpenWrt-Tiny)"*) TAILSCALE_LOCAL_VARIANT="tiny" ;;
+            *"(OpenWrt-Full)"*) TAILSCALE_LOCAL_VARIANT="full" ;;
+            *"(OpenWrt-UPX)"*)  TAILSCALE_LOCAL_VARIANT="standard" ;;
+        esac
     fi
 
     # Flexible Status Judgment
@@ -229,14 +275,28 @@ check_tailscale_install_status() {
             TAILSCALE_INSTALL_STATUS="binary"
             IS_TAILSCALE_INSTALLED="true"
             if command -v tailscale >/dev/null 2>&1; then
-                local version_output
-                version_output=$(tailscale version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' | head -n 1 | sed 's/-\([0-9][0-9]*\)$/-r\1/')
+                local raw_ver_out version_output
+                raw_ver_out=$(tailscale version 2>/dev/null)
+                version_output=$(printf '%s\n' "$raw_ver_out" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' | head -n 1 | sed 's/-\([0-9][0-9]*\)$/-r\1/')
                 if [ -z "$version_output" ]; then
-                    version_output=$(tailscale version 2>/dev/null | head -n 1 | tr -d '[:space:]')
+                    version_output=$(printf '%s\n' "$raw_ver_out" | head -n 1 | tr -d '[:space:]')
                 fi
                 [ -n "$version_output" ] && TAILSCALE_LOCAL_VERSION="$version_output"
+                case "$raw_ver_out" in
+                    *"(OpenWrt-Tiny)"*) TAILSCALE_LOCAL_VARIANT="tiny" ;;
+                    *"(OpenWrt-Full)"*) TAILSCALE_LOCAL_VARIANT="full" ;;
+                    *"(OpenWrt-UPX)"*)  TAILSCALE_LOCAL_VARIANT="standard" ;;
+                esac
             fi
         fi
+    fi
+
+    if [ -z "$TAILSCALE_LOCAL_VARIANT" ] && { [ "$IS_TAILSCALE_INSTALLED" = "true" ] || [ "${DOWNLOAD_ONLY:-false}" = "true" ]; } && [ -f "$TAILSCALE_VARIANT_MARKER" ]; then
+        local marker_variant
+        marker_variant=$(head -n 1 "$TAILSCALE_VARIANT_MARKER" 2>/dev/null | tr -d '[:space:]')
+        case "$marker_variant" in
+            standard|tiny|full) TAILSCALE_LOCAL_VARIANT="$marker_variant" ;;
+        esac
     fi
 
     [ "$IS_TAILSCALE_INSTALLED" = "true" ] && FOUND_TAILSCALE_FILE="true"
@@ -302,16 +362,23 @@ get_tailscale_info() {
 
     for attempt_times in $attempt_range; do
         version=$(wget -qO- --timeout=$attempt_timeout "${TAILSCALE_URL}/${DEVICE_TARGET}/version" | tr -d ' \n\r')
-        file_size=$(wget -qO- --timeout=$attempt_timeout "${TAILSCALE_URL}/${DEVICE_TARGET}/bin.size" | tr -d ' \n\r')
-
-        if [ -n "$version" ] && [ -n "$file_size" ]; then
-            break
+        if [ "$TAILSCALE_VARIANT" = "full" ]; then
+            if [ -n "$version" ]; then
+                break
+            else
+                sleep 1
+            fi
         else
-            sleep 1
+            file_size=$(wget -qO- --timeout=$attempt_timeout "${TAILSCALE_URL}/${DEVICE_TARGET}/bin.size" | tr -d ' \n\r')
+            if [ -n "$version" ] && [ -n "$file_size" ]; then
+                break
+            else
+                sleep 1
+            fi
         fi
     done
 
-    if [ -z "$version" ] || [ -z "$file_size" ]; then
+    if [ -z "$version" ] || { [ "$TAILSCALE_VARIANT" != "full" ] && [ -z "$file_size" ]; }; then
         echo ""
         echo "[ERROR]: Unable to get tailscale version or file size"
         echo "1. Ensure network connection is normal"
@@ -329,13 +396,15 @@ get_tailscale_info() {
             exit 1
             ;;
     esac
-    case "$file_size" in
-        ''|*[!0-9]*)
-            echo "[ERROR]: Invalid file size received: $file_size"
-            echo "[ERROR]: Please check network or proxy settings and retry"
-            exit 1
-            ;;
-    esac
+    if [ "$TAILSCALE_VARIANT" != "full" ]; then
+        case "$file_size" in
+            ''|*[!0-9]*)
+                echo "[ERROR]: Invalid file size received: $file_size"
+                echo "[ERROR]: Please check network or proxy settings and retry"
+                exit 1
+                ;;
+        esac
+    fi
 
     TAILSCALE_LATEST_VERSION="$version"
     # package files are named tailscale-<version>-r<release> (e.g. tailscale-1.102.4-r2);
@@ -344,6 +413,25 @@ get_tailscale_info() {
         *-r*) TAILSCALE_FILE="tailscale-${TAILSCALE_LATEST_VERSION}" ;;
         *)    TAILSCALE_FILE="tailscale-${TAILSCALE_LATEST_VERSION}-r1" ;;
     esac
+
+    if [ "$TAILSCALE_VARIANT" = "full" ]; then
+        # full variant hosts .ipk/.apk only (~27-30MB unpacked), no raw tailscaled binary
+        # Count existing /usr/sbin/tailscaled when upgrading persistent install in place
+        local existing_bin_mb=0
+        if [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ] && [ -f "/usr/sbin/tailscaled" ]; then
+            existing_bin_mb=$(( $(wc -c < "/usr/sbin/tailscaled" 2>/dev/null || echo 0) / 1024 / 1024 ))
+        fi
+        TAILSCALE_FILE_SIZE=30
+        if [ $((DEVICE_STORAGE_AVAILABLE + existing_bin_mb)) -gt "$TAILSCALE_FILE_SIZE" ]; then
+            TAILSCALE_PERSISTENT_INSTALLABLE="true"
+        else
+            TAILSCALE_PERSISTENT_INSTALLABLE="false"
+        fi
+        TAILSCALE_TEMP_INSTALLABLE="false"
+        TAILSCALE_BINARY_INSTALLABLE="false"
+        return 0
+    fi
+
     TAILSCALE_FILE_SIZE=$((file_size / 1024 / 1024))
 
     if [ "$DEVICE_STORAGE_AVAILABLE" -gt "$TAILSCALE_FILE_SIZE" ]; then
@@ -375,8 +463,16 @@ get_tailscale_info() {
 
 # Function: Update
 update() {
-    echo "[INFO]: Updating..."
-    if [ "$TAILSCALE_INSTALL_STATUS" = "temp" ]; then
+    echo "[INFO]: Updating (target variant: $TAILSCALE_VARIANT)..."
+    if [ "$TAILSCALE_VARIANT" = "full" ] && [ "$TAILSCALE_INSTALL_STATUS" != "persistent" ]; then
+        if [ "$TAILSCALE_PERSISTENT_INSTALLABLE" = "true" ]; then
+            echo "[INFO]: Full variant supports persistent install only; switching to persistent installation..."
+            persistent_install "true" "true" || return $?
+        else
+            echo "[ERROR]: Full variant is package-only (.ipk/.apk) and free storage is insufficient (> 30M required)" >&2
+            return 1
+        fi
+    elif [ "$TAILSCALE_INSTALL_STATUS" = "temp" ]; then
         echo "[INFO]: Detected temporary installation mode, executing temporary installation update..."
         temp_install "" "true" || return $?
     elif [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ]; then
@@ -507,8 +603,8 @@ remove() {
         done
     done
 
-    # Clean up install mode marker
-    rm -f "$TAILSCALE_MODE_MARKER" 2>/dev/null || true
+    # Clean up install mode and variant markers
+    rm -f "$TAILSCALE_MODE_MARKER" "$TAILSCALE_VARIANT_MARKER" 2>/dev/null || true
 
     echo "[INFO]: Deleting tailscale virtual network interface..."
     ip link delete tailscale0
@@ -559,6 +655,7 @@ remove_unknown_file() {
 
             echo "[INFO]: Deleting tailscale virtual network interface..."
             ip link delete tailscale0
+            rm -f "$TAILSCALE_MODE_MARKER" "$TAILSCALE_VARIANT_MARKER" 2>/dev/null || true
 
             echo "[INFO]: All residual files deleted, restarting script..."
             sleep 2
@@ -664,7 +761,7 @@ guarded_install() {
     echo "[INFO]: Log file: $guard_log"
 
     GUARD_INSTALL_PATH="$ipath" TS_GUARDED_RUN=true TS_FROM_MODE="$from_mode" \
-        setsid sh "$0" $guard_cmd --yes >>"$guard_log" 2>&1 </dev/null &
+        setsid sh "$0" --variant "$TAILSCALE_VARIANT" $guard_cmd --yes >>"$guard_log" 2>&1 </dev/null &
     local guard_pid=$!
     # On Ctrl-C/TERM terminate the whole background process group (including
     # wget/opkg children) and confirm it stopped, so "cancel" does not leave
@@ -728,8 +825,13 @@ persistent_install() {
         echo "┌─ [WARNING]!!! Please confirm the following:"
         echo "│"
         echo "│ When using persistent installation, please ensure"
-        echo "│ your OpenWrt has at least ${TAILSCALE_FILE_SIZE}M free space,"
-        echo "│ recommended more than $(expr $TAILSCALE_FILE_SIZE \* 3)M."
+        if [ "$TAILSCALE_VARIANT" = "full" ]; then
+            echo "│ your OpenWrt has > 30M free space (35M+ recommended,"
+            echo "│ target variant: $TAILSCALE_VARIANT)."
+        else
+            echo "│ your OpenWrt has at least ${TAILSCALE_FILE_SIZE}M free space,"
+            echo "│ recommended more than $(expr $TAILSCALE_FILE_SIZE \* 3)M."
+        fi
         echo "│ If any error occurs during installation, you can"
         echo "│ report at: $REPO_URL/issues"
         echo "│ Provide feedback. Thank you for using! /<3"
@@ -741,6 +843,11 @@ persistent_install() {
             echo "[INFO]: Cancel persistent installation"
             return
         fi
+    fi
+
+    if [ "$TAILSCALE_VARIANT" = "full" ] && [ "$TAILSCALE_PERSISTENT_INSTALLABLE" != "true" ]; then
+        echo "[ERROR]: Full variant unpacks to ~27-30M and free storage is insufficient (> 30M required); aborted without modifying current install" >&2
+        return 1
     fi
 
     # When operating over SSH (especially a Tailscale connection), the install/update
@@ -779,6 +886,27 @@ persistent_install() {
     echo "[INFO]: Starting tailscale file download..."
     downloader
 
+    # Refresh the package index when runtime deps (kmod-tun/ca-bundle) are not
+    # yet installed so fresh OpenWrt images can resolve them
+    local deps_ready=true
+    if [ "$PACKAGE_MANAGER" = "opkg" ]; then
+        for pkg in $PACKAGES_TO_CHECK; do
+            opkg list-installed 2>/dev/null | grep -q "^$pkg " || { deps_ready=false; break; }
+        done
+        if ! $deps_ready; then
+            echo "[INFO]: Missing runtime dependencies detected, refreshing opkg index..."
+            opkg update || true
+        fi
+    elif [ "$PACKAGE_MANAGER" = "apk" ]; then
+        for pkg in $PACKAGES_TO_CHECK; do
+            apk info 2>/dev/null | grep -q "^$pkg$" || { deps_ready=false; break; }
+        done
+        if ! $deps_ready; then
+            echo "[INFO]: Missing runtime dependencies detected, refreshing apk index..."
+            apk update || true
+        fi
+    fi
+
     # Stop the service before installing: the post-install start would otherwise run
     # --cleanup against the running daemon, wiping its addresses and firewall rules
     # (procd does not restart the instance when the instance data is unchanged).
@@ -799,6 +927,11 @@ persistent_install() {
         fi
     fi
 
+    local apk_add_flags="--allow-untrusted --force-overwrite"
+    if [ "$PACKAGE_MANAGER" = "apk" ] && apk add --help 2>&1 | grep -q -- '--force-reinstall'; then
+        apk_add_flags="--force-reinstall $apk_add_flags"
+    fi
+
     local install_success=false
     local install_attempt_range="1 2 3"
 
@@ -816,14 +949,35 @@ persistent_install() {
             fi
         elif [ "$PACKAGE_MANAGER" = "apk" ]; then
             echo "[INFO]: Installing/updating tailscale APK package..."
-            # --force-reinstall: force a reinstall even when the same version is
-            # registered (e.g. a dependency like luci-app-tailscale-community
-            # prevents apk del from clearing it), so the install is not skipped
-            if apk add --force-reinstall --allow-untrusted --force-overwrite /tmp/$TAILSCALE_FILE.apk; then
-                install_success=true
-                echo "[INFO]: APK package installation successful"
-                rm -f "/tmp/$TAILSCALE_FILE.apk" "/tmp/$TAILSCALE_FILE.sha256"
-                break
+            # OpenWrt 25.12.0 (apk-tools 3.0.2) lacks --force-reinstall; append it only
+            # when supported, and fall back to apk extract if a reverse dependency keeps
+            # an identical-hash entry and /usr/sbin/tailscaled is still missing.
+            # shellcheck disable=SC2086
+            if apk add $apk_add_flags "/tmp/$TAILSCALE_FILE.apk"; then
+                if [ ! -x "/usr/sbin/tailscaled" ]; then
+                    echo "[INFO]: Binaries missing after apk add, restoring files from APK package..."
+                    local ts_extract_dir="/tmp/ts-apk-extract.$$"
+                    rm -rf "$ts_extract_dir" && mkdir -p "$ts_extract_dir"
+                    if apk extract --allow-untrusted --destination "$ts_extract_dir" "/tmp/$TAILSCALE_FILE.apk"; then
+                        cp -a "$ts_extract_dir"/usr/sbin/tailscale* /usr/sbin/ 2>/dev/null || true
+                        if [ -f "$ts_extract_dir/etc/init.d/tailscale" ]; then
+                            cp -a "$ts_extract_dir/etc/init.d/tailscale" /etc/init.d/tailscale 2>/dev/null || true
+                            chmod +x /etc/init.d/tailscale 2>/dev/null || true
+                        fi
+                        if [ ! -f "/etc/config/tailscale" ] && [ -f "$ts_extract_dir/etc/config/tailscale" ]; then
+                            cp -a "$ts_extract_dir/etc/config/tailscale" /etc/config/tailscale 2>/dev/null || true
+                        fi
+                    fi
+                    rm -rf "$ts_extract_dir"
+                fi
+                if [ -x "/usr/sbin/tailscaled" ]; then
+                    install_success=true
+                    echo "[INFO]: APK package installation successful"
+                    rm -f "/tmp/$TAILSCALE_FILE.apk" "/tmp/$TAILSCALE_FILE.sha256"
+                    break
+                else
+                    echo "[INFO]: /usr/sbin/tailscaled missing after APK install, preparing to retry..."
+                fi
             else
                 echo "[INFO]: APK package installation failed, preparing to retry..."
             fi
@@ -850,6 +1004,9 @@ persistent_install() {
             chmod +x "/etc/init.d/tailscale" 2>/dev/null || true
         fi
     done
+
+    printf '%s\n' "$TAILSCALE_VARIANT" > "$TAILSCALE_VARIANT_MARKER" 2>/dev/null || true
+    sync_cron_script_copy
 
     echo "[INFO]: Verifying installation status..."
     check_tailscale_install_status
@@ -906,6 +1063,10 @@ temp_to_persistent() {
 # when /tmp was cleared). Does not touch config, dependencies or service state;
 # the outer init starts/stops the service
 temp_download_only() {
+    if [ "$TAILSCALE_VARIANT" = "full" ]; then
+        echo "[ERROR]: Full variant provides .ipk/.apk packages only; temporary install is not supported" >&2
+        exit 1
+    fi
     local attempt_range="1 2 3"
     local attempt_timeout=20
     local sha_file="/tmp/tailscaled.sha256"
@@ -949,6 +1110,11 @@ temp_download_only() {
 temp_install() {
     local confirm2temp_install=$1
     local silent_install=$2
+
+    if [ "$TAILSCALE_VARIANT" = "full" ]; then
+        echo "[ERROR]: Full variant provides .ipk/.apk packages only; use --persistent-install or specify --variant standard / tiny" >&2
+        exit 1
+    fi
 
     if [ "$silent_install" != "true" ]; then
         echo "┌─ [WARNING]!!! Please confirm the following:"
@@ -1062,8 +1228,21 @@ temp_install() {
 
     echo "[INFO]: Creating startup scripts..."
     echo "$TMP_TAILSCALE" > /usr/sbin/tailscale
-    echo "$TMP_TAILSCALED" > /usr/sbin/tailscaled
+    cat > /usr/sbin/tailscaled <<EOF
+#!/bin/sh
+set -e
+if [ -f "/tmp/tailscaled" ]; then
+    exec /tmp/tailscaled "\$@"
+else
+    # /tmp was cleared (e.g. after reboot): download files only,
+    # the outer init starts/stops the service
+    /usr/sbin/install.sh --variant ${TAILSCALE_VARIANT} --tempinstall --download-only
+    exec /tmp/tailscaled "\$@"
+fi
+EOF
     ln -sf /tmp/tailscaled /tmp/tailscale
+    printf '%s\n' "$TAILSCALE_VARIANT" > "$TAILSCALE_VARIANT_MARKER" 2>/dev/null || true
+    sync_cron_script_copy
 
     # Pin the installer to a root-owned path: after /tmp is cleared, the
     # /usr/sbin/tailscaled wrapper calls /usr/sbin/install.sh to re-download
@@ -1499,6 +1678,11 @@ binary_install() {
     local confirm2binary_install=$1
     local silent_install=$2
 
+    if [ "$TAILSCALE_VARIANT" = "full" ]; then
+        echo "[ERROR]: Full variant provides .ipk/.apk packages only; use --persistent-install or specify --variant standard / tiny" >&2
+        exit 1
+    fi
+
     # Determine install path
     local install_path="${GUARD_INSTALL_PATH:-${CUSTOM_INSTALL_PATH:-/usr/sbin}}"
     # Restore the path from the marker only when neither CUSTOM_INSTALL_PATH nor
@@ -1684,6 +1868,8 @@ binary_install() {
 
     # Create install mode marker
     echo "binary:${install_path}" > "$TAILSCALE_MODE_MARKER" 2>/dev/null || true
+    printf '%s\n' "$TAILSCALE_VARIANT" > "$TAILSCALE_VARIANT_MARKER" 2>/dev/null || true
+    sync_cron_script_copy
 
     # Create tailscale -> tailscaled symlink in the install path
     ln -sf "tailscaled" "${install_path}/tailscale" 2>/dev/null || true
@@ -1935,10 +2121,14 @@ cron_check_update() {
             return 0
         fi
 
-        echo "[$(date)] TAILSCALE_CRON: auto-updating..." >> "$CRON_LOG"
+        echo "[$(date)] TAILSCALE_CRON: auto-updating (variant=$TAILSCALE_VARIANT)..." >> "$CRON_LOG"
         # cron has no interactive SSH session; no background guard needed
         export TS_NO_DAEMON=true
         local update_rc=0
+        if [ "$TAILSCALE_VARIANT" = "full" ] && [ "$TAILSCALE_INSTALL_STATUS" != "persistent" ]; then
+            echo "[$(date)] TAILSCALE_CRON: error - full variant requires persistent install, cannot auto-update mode=$TAILSCALE_INSTALL_STATUS" >> "$CRON_LOG"
+            return 1
+        fi
         case "$TAILSCALE_INSTALL_STATUS" in
             temp)
                 temp_install "" "true" >> "$CRON_LOG" 2>&1 || update_rc=$?
@@ -1951,9 +2141,9 @@ cron_check_update() {
                 ;;
         esac
         if [ "$update_rc" = "0" ]; then
-            echo "[$(date)] TAILSCALE_CRON: update complete (mode=$TAILSCALE_INSTALL_STATUS)" >> "$CRON_LOG"
+            echo "[$(date)] TAILSCALE_CRON: update complete (mode=$TAILSCALE_INSTALL_STATUS, variant=$TAILSCALE_VARIANT)" >> "$CRON_LOG"
         else
-            echo "[$(date)] TAILSCALE_CRON: update failed (rc=$update_rc, mode=$TAILSCALE_INSTALL_STATUS)" >> "$CRON_LOG"
+            echo "[$(date)] TAILSCALE_CRON: update failed (rc=$update_rc, mode=$TAILSCALE_INSTALL_STATUS, variant=$TAILSCALE_VARIANT)" >> "$CRON_LOG"
         fi
         return "$update_rc"
     fi
@@ -2274,8 +2464,8 @@ tailscale_stoper() {
 init() {
     local show_init_progress_bar=$1
 
-    local functions="check_package_manager check_device_target check_tailscale_install_status check_device_memory check_device_storage get_tailscale_info"
-    local function_count=6
+    local functions="check_package_manager check_device_target check_tailscale_install_status auto_select_installed_variant check_device_memory check_device_storage get_tailscale_info"
+    local function_count=7
     local total=$function_count
     local progress=0
 
@@ -2345,6 +2535,7 @@ show_info() {
             echo "     - Binary Path: ${binary_info_path}"
         fi
         echo "     - Version: $TAILSCALE_LOCAL_VERSION"
+        echo "     - Variant: ${TAILSCALE_LOCAL_VARIANT:-Unknown}"
     elif [ "$TAILSCALE_INSTALL_STATUS" = "unknown" ]; then
         echo "     - Installation Status: Abnormal"
         echo "     - Installation Mode: Unknown (tailscale file exists, but tailscale runs abnormally)"
@@ -2358,11 +2549,18 @@ show_info() {
 
     echo "   "
     echo "   Latest Tailscale Information:"
+    echo "     - Target Variant: $TAILSCALE_VARIANT"
     echo "     - Version: $TAILSCALE_LATEST_VERSION"
-    echo "     - File Size: $TAILSCALE_FILE_SIZE M"
+    if [ "$TAILSCALE_VARIANT" = "full" ]; then
+        echo "     - Installed Footprint: ~27-30 M (~11 M download)"
+    else
+        echo "     - File Size: $TAILSCALE_FILE_SIZE M"
+    fi
     if [ "$IS_TAILSCALE_INSTALLED" = "true" ]; then
         if [ "$TAILSCALE_LATEST_VERSION" != "$TAILSCALE_LOCAL_VERSION" ]; then
             echo "     - New version available, you can choose to update"
+        elif [ -n "$TAILSCALE_LOCAL_VARIANT" ] && [ "$TAILSCALE_LOCAL_VARIANT" != "$TAILSCALE_VARIANT" ]; then
+            echo "     - Target variant ($TAILSCALE_VARIANT) differs from installed ($TAILSCALE_LOCAL_VARIANT); update to switch"
         else
             echo "     - Already the latest version"
         fi
@@ -2375,18 +2573,26 @@ show_info() {
     else
         echo "     - Persistent Installation: Not Available"
     fi
-    if [ "$TAILSCALE_TEMP_INSTALLABLE" = "true" ]; then
-        echo "     - Temporary Installation: Available"
+    if [ "$TAILSCALE_VARIANT" = "full" ]; then
+        echo "     - Temporary Installation: Not Available (Full is package-only)"
+        echo "     - Binary Installation: Not Available (Full is package-only)"
     else
-        echo "     - Temporary Installation: Not Available"
-    fi
-    if [ "$TAILSCALE_BINARY_INSTALLABLE" = "true" ] || [ -n "$PACKAGE_MANAGER" ]; then
-        echo "     - Binary Installation: Available"
-    else
-        echo "     - Binary Installation: Available (deps may need manual install)"
+        if [ "$TAILSCALE_TEMP_INSTALLABLE" = "true" ]; then
+            echo "     - Temporary Installation: Available"
+        else
+            echo "     - Temporary Installation: Not Available"
+        fi
+        if [ "$TAILSCALE_BINARY_INSTALLABLE" = "true" ] || [ -n "$PACKAGE_MANAGER" ]; then
+            echo "     - Binary Installation: Available"
+        else
+            echo "     - Binary Installation: Available (deps may need manual install)"
+        fi
     fi
     if [ "$DEVICE_MEM_FREE" -lt 60 ]; then
         echo "     - Device available memory too low, Tailscale may: Unable to run normally"
+        if [ "$TAILSCALE_VARIANT" = "standard" ]; then
+            echo "     - Tip: Consider switching to tiny (low RAM) or full (if flash >= 35M)"
+        fi
     elif [ "$DEVICE_MEM_FREE" -lt 120 ]; then
         echo "     - Device available memory low, Tailscale may: Run sluggishly"
     fi
@@ -2394,6 +2600,55 @@ show_info() {
     echo "╚═════════════════════ BASIC INFORMATION ═════════════════════╝"
 }
 
+
+# Function: Select Build Variant Menu
+select_variant_menu() {
+    echo ""
+    echo "┌────────────────── Select Build Variant ──────────────────┐"
+    echo "│ Current target variant: ${TAILSCALE_VARIANT}"
+    echo "│   1). standard  Default (UPX, ~7.6M installed, full features)"
+    echo "│   2). tiny      Low Memory (UPX, ~4.7M installed, core routing)"
+    echo "│   3). full      Uncompressed (No UPX, ~27-30M installed, lowest RAM, pkg-only)"
+    echo "└──────────────────────────────────────────────────────────┘"
+    echo ""
+    read -r -p "Select variant (1-3, Enter to cancel): " v_choice
+    v_choice="$(printf '%s' "$v_choice" | tr -d '[:space:]')"
+    local new_variant=""
+    case "$v_choice" in
+        1) new_variant="standard" ;;
+        2) new_variant="tiny" ;;
+        3) new_variant="full" ;;
+        "")
+            echo "[INFO]: Cancelled variant selection"
+            return 0
+            ;;
+        *)
+            echo "[WARNING]: Invalid choice '$v_choice'"
+            return 1
+            ;;
+    esac
+    if [ "$new_variant" = "$TAILSCALE_VARIANT" ]; then
+        echo "[INFO]: Already on $TAILSCALE_VARIANT"
+        return 0
+    fi
+    local old_variant="$TAILSCALE_VARIANT"
+    local old_explicit="$VARIANT_EXPLICIT"
+    set_variant "$new_variant" || return 1
+    local probe_ver
+    probe_ver=$(wget -qO- --timeout=10 "${TAILSCALE_URL}/${DEVICE_TARGET}/version" 2>/dev/null | tr -d ' \n\r')
+    case "$probe_ver" in
+        ''|*[!0-9A-Za-z.-]*)
+            echo "[WARNING]: Target variant $new_variant feed is unreachable, rolling back to $old_variant"
+            set_variant "$old_variant"
+            VARIANT_EXPLICIT="$old_explicit"
+            return 1
+            ;;
+    esac
+    VARIANT_EXPLICIT="true"
+    echo "[INFO]: Target variant switched to: $TAILSCALE_VARIANT (${ACTIVE_REPO})"
+    get_tailscale_info
+    show_info
+}
 
 option_menu() {
     # Display menu and get user input
@@ -2406,10 +2661,22 @@ option_menu() {
         menu_operations="show_info"
         option_index=$((option_index + 1))
 
-        if [ "$IS_TAILSCALE_INSTALLED" = "true" ] && [ "$TAILSCALE_LATEST_VERSION" != "$TAILSCALE_LOCAL_VERSION" ]; then
-            menu_items="$menu_items $option_index).Update"
-            menu_operations="$menu_operations update"
-            option_index=$((option_index + 1))
+        menu_items="$menu_items $option_index).Switch-Variant(current:${TAILSCALE_VARIANT})"
+        menu_operations="$menu_operations select_variant_menu"
+        option_index=$((option_index + 1))
+
+        if [ "$IS_TAILSCALE_INSTALLED" = "true" ]; then
+            if [ "$TAILSCALE_VARIANT" = "full" ] && [ "$TAILSCALE_PERSISTENT_INSTALLABLE" != "true" ]; then
+                :
+            elif [ -n "$TAILSCALE_LOCAL_VARIANT" ] && [ "$TAILSCALE_LOCAL_VARIANT" != "$TAILSCALE_VARIANT" ]; then
+                menu_items="$menu_items $option_index).Update/Switch-to-${TAILSCALE_VARIANT}"
+                menu_operations="$menu_operations update"
+                option_index=$((option_index + 1))
+            elif [ "$TAILSCALE_LATEST_VERSION" != "$TAILSCALE_LOCAL_VERSION" ]; then
+                menu_items="$menu_items $option_index).Update"
+                menu_operations="$menu_operations update"
+                option_index=$((option_index + 1))
+            fi
         fi
 
         if [ "$IS_TAILSCALE_INSTALLED" = "true" ]; then
@@ -2436,26 +2703,26 @@ option_menu() {
             option_index=$((option_index + 1))
         fi
 
-        if [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ]; then
+        if [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ] && [ "$TAILSCALE_VARIANT" != "full" ]; then
             menu_items="$menu_items $option_index).Switch-to-Temporary-Installation"
             menu_operations="$menu_operations persistent_to_temp"
             option_index=$((option_index + 1))
         fi
 
-        if [ "$IS_TAILSCALE_INSTALLED" = "false" ]; then
+        if [ "$IS_TAILSCALE_INSTALLED" = "false" ] && [ "$TAILSCALE_VARIANT" != "full" ]; then
             menu_items="$menu_items $option_index).Temporary-Installation"
             menu_operations="$menu_operations temp_install"
             option_index=$((option_index + 1))
         fi
 
         # Binary install options
-        if [ "$TAILSCALE_INSTALL_STATUS" = "temp" ] || [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ]; then
+        if { [ "$TAILSCALE_INSTALL_STATUS" = "temp" ] || [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ]; } && [ "$TAILSCALE_VARIANT" != "full" ]; then
             menu_items="$menu_items $option_index).Switch-to-Binary-Installation"
             menu_operations="$menu_operations ${TAILSCALE_INSTALL_STATUS}_to_binary"
             option_index=$((option_index + 1))
         fi
 
-        if [ "$IS_TAILSCALE_INSTALLED" = "false" ]; then
+        if [ "$IS_TAILSCALE_INSTALLED" = "false" ] && [ "$TAILSCALE_VARIANT" != "full" ]; then
             menu_items="$menu_items $option_index).Binary-Installation"
             menu_operations="$menu_operations binary_install_menu"
             option_index=$((option_index + 1))
@@ -2467,9 +2734,11 @@ option_menu() {
                 menu_operations="$menu_operations binary_to_persistent"
                 option_index=$((option_index + 1))
             fi
-            menu_items="$menu_items $option_index).Switch-to-Temporary-Installation"
-            menu_operations="$menu_operations binary_to_temp"
-            option_index=$((option_index + 1))
+            if [ "$TAILSCALE_VARIANT" != "full" ]; then
+                menu_items="$menu_items $option_index).Switch-to-Temporary-Installation"
+                menu_operations="$menu_operations binary_to_temp"
+                option_index=$((option_index + 1))
+            fi
         fi
 
         # Cron auto-update options
@@ -2506,13 +2775,14 @@ option_menu() {
         done
         echo ""
 
-        read -n 1 -p "│ Please enter option (1 ~ $option_index): " choice
+        read -r -p "│ Please enter option (1 ~ $option_index): " choice
+        choice="$(printf '%s' "$choice" | tr -d '[:space:]')"
         echo ""
         echo ""
 
-        # Determine if input is legal (require a single digit first so an empty
+        # Determine if input is legal (require digits first so an empty
         # or letter input cannot trigger a test error)
-        if echo "$choice" | grep -q '^[0-9]$' && [ "$choice" -ge 1 ] && [ "$choice" -le "$option_index" ]; then
+        if echo "$choice" | grep -q '^[0-9][0-9]*$' && [ "$choice" -ge 1 ] && [ "$choice" -le "$option_index" ]; then
             operation_index=1
             for operation in $menu_operations; do
                 if [ "$operation_index" = "$choice" ]; then
@@ -2547,6 +2817,8 @@ show_help() {
     echo "                                Unified mode selector"
     echo ""
     echo "  Install options:"
+    echo "      --variant <standard|tiny|full>"
+    echo "                                Build variant (default: standard; full is persistent-only)"
     echo "      --install-path <path>     Custom install path for binary mode"
     echo ""
     echo "  Other actions:"
@@ -2562,6 +2834,8 @@ show_help() {
     echo "      $0 --bin-install /mnt/usb                  # Binary mode, USB path"
     echo "      $0 --mode binary /mnt/usb --yes            # Same, no confirmations"
     echo "      $0 --persistent-install --yes               # Silent persistent install"
+    echo "      $0 --variant tiny --persistent-install --yes  # Silent tiny variant install"
+    echo "      $0 --variant full --persistent-install --yes  # Silent full variant install"
     echo "      $0 --uninstall --yes                        # Silent uninstall"
     echo "      $0 --temp-install                           # Temp install"
     echo "      $0 --cron-setup daily                       # Check daily at 4am"
@@ -2591,6 +2865,18 @@ CRON_SETUP_INTERVAL="daily"
 prev_arg=""
 next_is_path=false
 for arg in "$@"; do
+    if [ "$prev_arg" = "--variant" ]; then
+        case "$arg" in
+            ''|-*)
+                echo "[ERROR]: --variant requires a value (standard, tiny, or full)" >&2
+                exit 1
+                ;;
+        esac
+        set_variant "$arg" || exit 1
+        VARIANT_EXPLICIT="true"
+        prev_arg=""
+        continue
+    fi
     case $arg in
     --help)
         show_help
@@ -2613,6 +2899,14 @@ for arg in "$@"; do
         ;;
     --install-path)
         # This parameter is handled in the next iteration
+        ;;
+    --variant)
+        next_is_path=false
+        ;;
+    --variant=*)
+        set_variant "${arg#--variant=}" || exit 1
+        VARIANT_EXPLICIT="true"
+        next_is_path=false
         ;;
     --mode)
         # This parameter is handled in the next iteration
@@ -2688,6 +2982,16 @@ if [ "$prev_arg" = "--install-path" ]; then
     exit 1
 fi
 
+if [ "$prev_arg" = "--variant" ]; then
+    echo "[ERROR]: --variant requires a value (standard, tiny, or full)" >&2
+    exit 1
+fi
+
+if [ "$TAILSCALE_VARIANT" = "full" ] && { [ "$TMP_INSTALL" = "true" ] || [ "$BIN_INSTALL" = "true" ] || [ "$DOWNLOAD_ONLY" = "true" ]; }; then
+    echo "[ERROR]: Full variant provides .ipk/.apk packages only; --temp-install / --bin-install / --download-only are not supported (use --persistent-install or --variant standard / tiny)" >&2
+    exit 1
+fi
+
 # Install modes are mutually exclusive
 _mode_count=0
 [ "$TMP_INSTALL" = "true" ] && _mode_count=$((_mode_count + 1))
@@ -2701,6 +3005,8 @@ fi
 if [ "$DOWNLOAD_ONLY" = "true" ]; then
     check_package_manager
     check_device_target
+    check_tailscale_install_status
+    auto_select_installed_variant
     get_tailscale_info
     temp_download_only
     exit $?
@@ -2710,6 +3016,7 @@ if [ "$TMP_INSTALL" = "true" ]; then
     check_package_manager
     check_device_target
     check_tailscale_install_status
+    auto_select_installed_variant
     get_tailscale_info
     if [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ] || [ "$TAILSCALE_INSTALL_STATUS" = "binary" ]; then
         # Same as the menu conversion: run conversion cleanup when switching modes
@@ -2724,6 +3031,7 @@ if [ "$PERSISTENT_INSTALL" = "true" ]; then
     check_package_manager
     check_device_target
     check_tailscale_install_status
+    auto_select_installed_variant
     get_tailscale_info
     if [ "$TAILSCALE_INSTALL_STATUS" = "temp" ] || [ "$TAILSCALE_INSTALL_STATUS" = "binary" ]; then
         # Same as the menu conversion: run conversion cleanup when switching modes
@@ -2738,6 +3046,7 @@ if [ "$BIN_INSTALL" = "true" ]; then
     check_package_manager
     check_device_target
     check_tailscale_install_status
+    auto_select_installed_variant
     get_tailscale_info
     if [ "$TAILSCALE_INSTALL_STATUS" = "persistent" ] || [ "$TAILSCALE_INSTALL_STATUS" = "temp" ]; then
         # Same as the menu conversion: run conversion cleanup when switching modes
@@ -2752,6 +3061,7 @@ if [ "$UPDATE_MODE" = "true" ]; then
     check_package_manager
     check_device_target
     check_tailscale_install_status
+    auto_select_installed_variant
     get_tailscale_info
     update
     exit $?
@@ -2773,6 +3083,7 @@ if [ "$CRON_CHECK" = "true" ]; then
     check_package_manager
     check_device_target
     check_tailscale_install_status
+    auto_select_installed_variant
     get_tailscale_info
     cron_check_update
     exit $?

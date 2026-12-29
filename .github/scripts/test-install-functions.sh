@@ -116,6 +116,17 @@ MOCK
     ) >/dev/null 2>&1; then
         fail "all proxies failing should exit non-zero"
     fi
+    # non_fatal=true must return 1 instead of exiting, and stale TS_PROXY_URL for
+    # standard must not match ACTIVE_REPO=gunanovo/openwrt-tailscale-tiny
+    set_variant "tiny" >/dev/null
+    TS_PROXY_URL="https://ghfast.top/https://raw.githubusercontent.com/gunanovo/openwrt-tailscale/refs/heads/feed"
+    PROXYS="http://bad"
+    AVAILABLE_URL_HEAD=""
+    if test_proxy "true" >/dev/null 2>&1; then
+        fail "test_proxy non_fatal should fail when stale TS_PROXY_URL is for standard"
+    fi
+    TS_PROXY_URL=""
+    set_variant "standard" >/dev/null
 fi
 
 # downloader: SHA256 success and mismatch.
@@ -198,6 +209,122 @@ printf 'binary:/tmp/binary-ts\n' > /usr/sbin/.tailscale_install_mode
 check_tailscale_install_status >/dev/null || true
 [ "$TAILSCALE_INSTALL_STATUS" = "binary" ] || fail "marker status: $TAILSCALE_INSTALL_STATUS"
 status_reset
+
+# set_variant & auto_select_installed_variant
+set_variant "tiny" >/dev/null
+[ "$TAILSCALE_VARIANT" = "tiny" ] || fail "set_variant tiny"
+[ "$ACTIVE_REPO" = "gunanovo/openwrt-tailscale-tiny" ] || fail "set_variant tiny repo: $ACTIVE_REPO"
+set_variant "full" >/dev/null
+[ "$TAILSCALE_VARIANT" = "full" ] || fail "set_variant full"
+[ "$ACTIVE_REPO" = "gunanovo/openwrt-tailscale-full" ] || fail "set_variant full repo: $ACTIVE_REPO"
+if set_variant "bogus" >/dev/null 2>&1; then
+    fail "set_variant accepted bogus"
+fi
+if type test_proxy >/dev/null 2>&1; then
+    USE_CUSTOM_PROXY="true"
+    CUSTOM_PROXY_BASE="https://proxy.example.com"
+    set_variant "tiny" >/dev/null
+    case "$PROXYS" in
+        "https://proxy.example.com/https://raw.githubusercontent.com/gunanovo/openwrt-tailscale-tiny/refs/heads/feed") ;;
+        *) fail "set_variant did not preserve custom proxy: $PROXYS" ;;
+    esac
+    USE_CUSTOM_PROXY="false"
+    CUSTOM_PROXY_BASE=""
+fi
+set_variant "standard" >/dev/null
+TAILSCALE_LOCAL_VARIANT="tiny"
+VARIANT_EXPLICIT="false"
+auto_select_installed_variant
+[ "$TAILSCALE_VARIANT" = "tiny" ] || fail "auto_select_installed_variant did not select tiny"
+VARIANT_EXPLICIT="true"
+set_variant "full" >/dev/null
+auto_select_installed_variant
+[ "$TAILSCALE_VARIANT" = "full" ] || fail "auto_select_installed_variant overrode explicit variant"
+VARIANT_EXPLICIT="false"
+set_variant "standard" >/dev/null
+
+# check_tailscale_install_status variant detection + marker fallback
+cat > "$mocks/tailscale" <<'MOCK'
+#!/bin/sh
+if [ "$1" = "version" ]; then
+    printf '1.106.7\n  tailscale commit: deadbeef (OpenWrt-Tiny)\n'
+fi
+MOCK
+chmod +x "$mocks/tailscale"
+PATH="$mocks:$orig_path"
+mkdir -p /usr/sbin
+printf 'binary\n' > /usr/sbin/tailscaled
+TAILSCALE_LOCAL_VARIANT=""
+check_tailscale_install_status >/dev/null || true
+[ "$TAILSCALE_LOCAL_VARIANT" = "tiny" ] || fail "variant detection from tailscale version: $TAILSCALE_LOCAL_VARIANT"
+cat > "$mocks/tailscale" <<'MOCK'
+#!/bin/sh
+if [ "$1" = "version" ]; then
+    printf '1.106.7\n  tailscale commit: deadbeef (OpenWrt-Full)\n'
+fi
+MOCK
+check_tailscale_install_status >/dev/null || true
+[ "$TAILSCALE_LOCAL_VARIANT" = "full" ] || fail "variant detection for full: $TAILSCALE_LOCAL_VARIANT"
+rm -f /usr/sbin/tailscaled "$mocks/tailscale"
+printf 'tiny\n' > /usr/sbin/.tailscale_variant
+# Stale marker when nothing is installed must NOT set TAILSCALE_LOCAL_VARIANT
+TAILSCALE_LOCAL_VARIANT=""
+IS_TAILSCALE_INSTALLED="false"
+check_tailscale_install_status >/dev/null || true
+[ -z "$TAILSCALE_LOCAL_VARIANT" ] || fail "stale marker leaked when not installed: $TAILSCALE_LOCAL_VARIANT"
+# Post-reboot temp wrapper (no /tmp/tailscaled) should fall back to marker
+printf '#!/bin/sh\nexec /tmp/tailscaled "$@"\n' > /usr/sbin/tailscaled
+TAILSCALE_LOCAL_VARIANT=""
+check_tailscale_install_status >/dev/null || true
+[ "$TAILSCALE_LOCAL_VARIANT" = "tiny" ] || fail "variant fallback from marker: $TAILSCALE_LOCAL_VARIANT"
+rm -f /usr/sbin/tailscaled /usr/sbin/.tailscale_variant
+
+# get_tailscale_info with full variant (must hit openwrt-tailscale-full and not require bin.size)
+mkdir -p "$mocks/wget-full"
+cat > "$mocks/wget-full/wget" <<'MOCK'
+#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in
+        *openwrt-tailscale-full*/version) printf '1.106.7-r1\n'; exit 0 ;;
+        *openwrt-tailscale-tiny*/version) printf '1.106.7-r1\n'; exit 0 ;;
+        *openwrt-tailscale-tiny*/bin.size) printf '4928307\n'; exit 0 ;;
+        */bin.size) exit 1 ;;
+    esac
+done
+exit 1
+MOCK
+chmod +x "$mocks/wget-full/wget"
+PATH="$mocks/wget-full:$orig_path"
+set_variant "full" >/dev/null
+AVAILABLE_URL_HEAD="https://raw.githubusercontent.com/${ACTIVE_REPO}/refs/heads/feed"
+DEVICE_TARGET="x86_64"
+DEVICE_MEM_FREE="64"
+DEVICE_STORAGE_AVAILABLE="40"
+get_tailscale_info
+[ "$TAILSCALE_FILE_SIZE" = "30" ] || fail "full file size expected 30, got $TAILSCALE_FILE_SIZE"
+[ "$TAILSCALE_PERSISTENT_INSTALLABLE" = "true" ] || fail "full persistent installable expected true"
+[ "$TAILSCALE_TEMP_INSTALLABLE" = "false" ] || fail "full temp installable expected false"
+[ "$TAILSCALE_BINARY_INSTALLABLE" = "false" ] || fail "full binary installable expected false"
+# Low-flash full guard: 15MB free + 7MB standard binary = 22MB <= 30 -> false
+DEVICE_STORAGE_AVAILABLE="15"
+TAILSCALE_INSTALL_STATUS="persistent"
+mkdir -p /usr/sbin
+dd if=/dev/zero of=/usr/sbin/tailscaled bs=1048576 count=7 2>/dev/null
+get_tailscale_info
+[ "$TAILSCALE_PERSISTENT_INSTALLABLE" = "false" ] || fail "full should not be installable on 15M free + 7M standard"
+# In-place full upgrade: 17MB free + 28MB existing full binary = 45MB > 30 -> true
+DEVICE_STORAGE_AVAILABLE="17"
+dd if=/dev/zero of=/usr/sbin/tailscaled bs=1048576 count=28 2>/dev/null
+get_tailscale_info
+[ "$TAILSCALE_PERSISTENT_INSTALLABLE" = "true" ] || fail "full in-place upgrade should be installable on 17M free + 28M existing"
+rm -f /usr/sbin/tailscaled
+TAILSCALE_INSTALL_STATUS="none"
+DEVICE_STORAGE_AVAILABLE="40"
+set_variant "tiny" >/dev/null
+AVAILABLE_URL_HEAD="https://raw.githubusercontent.com/${ACTIVE_REPO}/refs/heads/feed"
+get_tailscale_info
+[ "$TAILSCALE_FILE_SIZE" = "4" ] || fail "tiny file size expected 4, got $TAILSCALE_FILE_SIZE"
+set_variant "standard" >/dev/null
 
 # cron_check_update: skip equal/missing, update when newer and idle, skip when active.
 CRON_LOG="/tmp/cron-test.log"
