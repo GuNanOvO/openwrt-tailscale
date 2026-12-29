@@ -33,6 +33,8 @@ env:
   REPO_SMALL: "GuNanOvO/openwrt-tailscale"
   REPO_SMALL_NAME: "openwrt-tailscale"
   REPO_SMALL_OWNER: "GuNanOvO"
+  REPO_TINY: "GuNanOvO/openwrt-tailscale-tiny"
+  REPO_FULL: "GuNanOvO/openwrt-tailscale-full"
   ARTIFACT_DIR: "artifacts"
 
 jobs:
@@ -44,6 +46,7 @@ jobs:
       ref: ${{ inputs.ref || github.sha }}
       retention_days: ${{ inputs.retention_days || '30' }}
       sign: true
+      variants: 'standard tiny full'
     secrets:
       USIGN_SECRET_KEY_B64: ${{ secrets.USIGN_SECRET_KEY_B64 }}
       RSA_SECRET_KEY_B64: ${{ secrets.RSA_SECRET_KEY_B64 }}
@@ -179,8 +182,15 @@ jobs:
           # Create .nojekyll to prevent GitHub Pages from ignoring files with underscores
           touch .nojekyll
 
-          # Copy package artifacts
-          cp -r ../${{ env.ARTIFACT_DIR }}/* ./
+          # Copy standard variant package artifacts into <arch>/
+          for arch_dir in ../${{ env.ARTIFACT_DIR }}/*/; do
+            [ -d "$arch_dir" ] || continue
+            arch=$(basename "$arch_dir")
+            if [ -d "${arch_dir}/standard" ]; then
+              mkdir -p "./${arch}"
+              cp -r "${arch_dir}/standard/"* "./${arch}/"
+            fi
+          done
 
           # Generate package-manifest.json for the VitePress Packages page
           python3 << 'PYEOF'
@@ -235,6 +245,119 @@ jobs:
           git commit -m "Update feed: ${{ env.BUILD_DATE }}"
           git push origin feed --force
 
+      - name: Deploy Satellite Feeds (Tiny & Full)
+        env:
+          TINY_DEPLOY_KEY: ${{ secrets.TINY_DEPLOY_KEY }}
+          FULL_DEPLOY_KEY: ${{ secrets.FULL_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+
+          deploy_satellite() {
+            local variant="$1"
+            local target_repo="$2"
+            local deploy_key="$3"
+
+            if [ -z "$target_repo" ]; then
+              echo "Skipping ${variant} satellite deploy: target repo not configured"
+              return 0
+            fi
+            if [ -z "$deploy_key" ]; then
+              local secret_name
+              if [ "$variant" = "tiny" ]; then
+                secret_name="TINY_DEPLOY_KEY"
+              else
+                secret_name="FULL_DEPLOY_KEY"
+              fi
+              echo "Error: ${secret_name} secret is required to push ${variant} feed to ${target_repo}" >&2
+              exit 1
+            fi
+
+            local work key_file known_hosts
+            work="$(mktemp -d)"
+            key_file="$(mktemp)"
+            known_hosts="$(mktemp)"
+            trap 'cd "${GITHUB_WORKSPACE}"; rm -rf "$work" "$key_file" "$known_hosts"' RETURN
+
+            printf '%s\n' "$deploy_key" > "$key_file"
+            chmod 600 "$key_file"
+            ssh-keyscan -t ed25519 github.com > "$known_hosts" 2>/dev/null
+            test -s "$known_hosts"
+
+            cd "$work"
+            git init
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git checkout --orphan feed
+
+            touch .nojekyll
+            cp "${GITHUB_WORKSPACE}/repo/feed_template/key-build.pub" ./
+            cp "${GITHUB_WORKSPACE}/repo/feed_template/key-build.rsa.pub" ./
+            cp "${GITHUB_WORKSPACE}/repo/feed_template/${variant}/README.md" ./
+
+            for arch_dir in "${GITHUB_WORKSPACE}/${ARTIFACT_DIR}"/*/; do
+              [ -d "$arch_dir" ] || continue
+              local arch
+              arch="$(basename "$arch_dir")"
+              if [ -d "${arch_dir}/${variant}" ]; then
+                mkdir -p "./${arch}"
+                cp -r "${arch_dir}/${variant}/"* "./${arch}/"
+              fi
+            done
+
+            VARIANT_NAME="$variant" python3 << 'PYEOF'
+          import os, json, hashlib
+
+          manifest = {
+              "buildDate": os.environ["BUILD_DATE"],
+              "version": os.environ["RELEASE_VERSION"],
+              "variant": os.environ["VARIANT_NAME"],
+              "architectures": {}
+          }
+
+          valid_exts = ('.ipk', '.apk')
+          valid_names = ('tailscaled', 'Packages', 'Packages.gz', 'Packages.sig', 'packages.adb')
+
+          for entry in sorted(os.listdir('.')):
+              if not os.path.isdir(entry):
+                  continue
+              files = []
+              for fname in sorted(os.listdir(entry)):
+                  fpath = os.path.join(entry, fname)
+                  if not os.path.isfile(fpath):
+                      continue
+                  if fname.endswith(valid_exts) or fname in valid_names:
+                      size_bytes = os.path.getsize(fpath)
+                      for unit in ('B', 'K', 'M', 'G'):
+                          if size_bytes < 1024:
+                              break
+                          size_bytes /= 1024
+                      fsize = f"{size_bytes:.1f}{unit}"
+                      sha = hashlib.sha256()
+                      with open(fpath, 'rb') as f:
+                          for chunk in iter(lambda: f.read(8192), b''):
+                              sha.update(chunk)
+                      files.append({
+                          "name": fname,
+                          "size": fsize,
+                          "sha256": sha.hexdigest()
+                      })
+              if files:
+                  manifest["architectures"][entry] = {"files": files}
+
+          with open('package-manifest.json', 'w') as f:
+              json.dump(manifest, f, indent=2)
+          print(f"Generated {manifest['variant']} package-manifest.json with {len(manifest['architectures'])} architectures")
+          PYEOF
+
+            git add -A
+            git commit -m "Update ${variant} feed: ${BUILD_DATE}"
+            GIT_SSH_COMMAND="ssh -i ${key_file} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${known_hosts}" \
+              git push "git@github.com:${target_repo}.git" HEAD:refs/heads/feed --force
+          }
+
+          deploy_satellite "tiny" "${{ env.REPO_TINY }}" "${TINY_DEPLOY_KEY}"
+          deploy_satellite "full" "${{ env.REPO_FULL }}" "${FULL_DEPLOY_KEY}"
+
   # Release To GitHub Release
 
   release:
@@ -284,60 +407,49 @@ jobs:
       - name: Prepare Release Files and Generate Markdown
         id: generate_release_markdown
         run: |
-          echo "Renaming packages to avoid conflicts..."
+          echo "Renaming packages across variants to avoid conflicts..."
 
-          for arch_dir in "${{ env.ARTIFACT_DIR }}"/*/; do
-            [ -d "$arch_dir" ] || continue
-            arch=$(basename "$arch_dir")
+          build_table() {
+            local variant="$1"
+            local prefix="$2"
+            local rows=""
 
-            ipk_old="$arch_dir/tailscale-${{ env.RELEASE_VERSION }}-r${{ env.RELEASE }}.ipk"
-            apk_old="$arch_dir/tailscale-${{ env.RELEASE_VERSION }}-r${{ env.RELEASE }}.apk"
+            for arch_dir in "${{ env.ARTIFACT_DIR }}"/*/; do
+              [ -d "$arch_dir" ] || continue
+              local arch vdir ipk_old apk_old ipk_new apk_new ipk_link apk_link
+              arch=$(basename "$arch_dir")
+              vdir="${arch_dir}/${variant}"
+              [ -d "$vdir" ] || continue
 
-            ipk_new="$arch_dir/tailscale_${{ env.RELEASE_VERSION }}_${arch}.ipk"
-            apk_new="$arch_dir/tailscale_${{ env.RELEASE_VERSION }}_${arch}.apk"
+              ipk_old="$vdir/tailscale-${{ env.RELEASE_VERSION }}-r${{ env.RELEASE }}.ipk"
+              apk_old="$vdir/tailscale-${{ env.RELEASE_VERSION }}-r${{ env.RELEASE }}.apk"
 
-            if [ -f "$ipk_old" ]; then
-              mv "$ipk_old" "$ipk_new"
-              echo "Renamed IPK: $arch"
-            fi
+              ipk_new="$vdir/${prefix}_${{ env.RELEASE_VERSION }}_${arch}.ipk"
+              apk_new="$vdir/${prefix}_${{ env.RELEASE_VERSION }}_${arch}.apk"
 
-            if [ -f "$apk_old" ]; then
-              mv "$apk_old" "$apk_new"
-              echo "Renamed APK: $arch"
-            fi
-          done
+              if [ -f "$ipk_old" ]; then
+                mv "$ipk_old" "$ipk_new"
+                ipk_link="[$(basename "$ipk_new")](https://github.com/${{ env.REPO_SMALL_OWNER }}/${{ env.REPO_SMALL_NAME }}/releases/download/${{ env.RELEASE_TAG }}/$(basename "$ipk_new"))"
+              else
+                ipk_link="N/A"
+              fi
 
-          echo "Rename completed."
-          echo "Current artifact structure:"
-          ls -R "${{ env.ARTIFACT_DIR }}"
+              if [ -f "$apk_old" ]; then
+                mv "$apk_old" "$apk_new"
+                apk_link="[$(basename "$apk_new")](https://github.com/${{ env.REPO_SMALL_OWNER }}/${{ env.REPO_SMALL_NAME }}/releases/download/${{ env.RELEASE_TAG }}/$(basename "$apk_new"))"
+              else
+                apk_link="N/A"
+              fi
 
-          table="| Target Platform / 目标平台 | IPK Package (OpenWrt) | APK Package (Next-Gen) |\n|:--- |:--- |:--- |"
+              rows="${rows}\n| ${arch} | ${ipk_link} | ${apk_link} |"
+            done
 
-          rows=""
+            printf '| Target Platform / 目标平台 | IPK Package (OpenWrt) | APK Package (Next-Gen) |\n|:--- |:--- |:--- |%s' "$rows"
+          }
 
-          for arch_dir in "${{ env.ARTIFACT_DIR }}"/*/; do
-            [ -d "$arch_dir" ] || continue
-            arch=$(basename "$arch_dir")
-
-            ipk_file=$(ls "$arch_dir"/tailscale_${{ env.RELEASE_VERSION }}_${arch}.ipk 2>/dev/null | xargs -n1 basename || echo "none")
-            apk_file=$(ls "$arch_dir"/tailscale_${{ env.RELEASE_VERSION }}_${arch}.apk 2>/dev/null | xargs -n1 basename || echo "none")
-
-            if [ "$ipk_file" != "none" ]; then
-              ipk_link="[${ipk_file}](https://github.com/${{ env.REPO_SMALL_OWNER }}/${{ env.REPO_SMALL_NAME }}/releases/download/${{ env.RELEASE_TAG }}/${ipk_file})"
-            else
-              ipk_link="N/A"
-            fi
-
-            if [ "$apk_file" != "none" ]; then
-              apk_link="[${apk_file}](https://github.com/${{ env.REPO_SMALL_OWNER }}/${{ env.REPO_SMALL_NAME }}/releases/download/${{ env.RELEASE_TAG }}/${apk_file})"
-            else
-              apk_link="N/A"
-            fi
-
-            rows="${rows}\n| ${arch} | ${ipk_link} | ${apk_link} |"
-          done
-
-          full_table="${table}${rows}"
+          table_standard="$(build_table "standard" "tailscale")"
+          table_tiny="$(build_table "tiny" "tailscale-tiny")"
+          table_full="$(build_table "full" "tailscale-full")"
 
           release_body="
           ## Smaller Tailscale / 更小的Tailscale
@@ -346,20 +458,20 @@ jobs:
           #### Upstream Changelog / 上游更新日志 : [https://tailscale.com/changelog](https://tailscale.com/changelog)
           ---
 
-          #### 本项目是为 OpenWRT 构建的 Tailscale 精简版本，使用官方 SDK 编译，旨在降低存储空间占用。
-          - 使用 OpenWRT 官方 SDK 编译。
-          - 采用 UPX 压缩技术大幅缩小二进制体积。
-          - 标准 IPK、APK 包，支持 opkg、apk 直接安装。
+          #### 本项目提供三种 OpenWrt 构建变体，使用官方 SDK 编译：
+          - **Standard（标准版，UPX）**：移除非 OpenWrt 特性并经 UPX 压缩，适合大多数路由器。
+          - **Tiny（极限精简版，UPX）**：仅保留基础连通、子网路由、Exit Node 与 MagicDNS，大幅降低低内存设备占用。
+          - **Full（完整无压缩版，No UPX）**：与 Standard 功能集一致但不使用 UPX 压缩，适合大闪存设备或希望避免 UPX 匿名内存常驻的场景。
 
-          #### Minimalistic Tailscale build for OpenWRT using the official SDK.
-          - Compiled with official OpenWRT SDK.
-          - Significant size reduction via UPX compression.
-          - Standard IPK, APK packages for direct opkg, apk installation.
+          #### Three OpenWrt build variants compiled with the official SDK:
+          - **Standard (UPX)**: OpenWrt feature set with UPX compression for general routers.
+          - **Tiny (UPX)**: Minimal feature set (basic connectivity, subnet router, exit node, MagicDNS) for low-memory devices.
+          - **Full (No UPX)**: Same feature set as Standard without UPX compression for ample-flash devices or lower non-reclaimable RAM.
 
           #### Architecture Check / 架构查询
           Openwrt 24.10 or earlier / 或更早版本：:
           \`\`\`bash
-          opkg print-architecture | awk 'NF==3 && $3~/^[0-9]+$/ {print $2}' | tail -1
+          opkg print-architecture | awk 'NF==3 && \$3~/^[0-9]+$/ {print \$2}' | tail -1
           \`\`\`
 
           Openwrt 25.12 or later / 或更高版本：:
@@ -377,9 +489,23 @@ jobs:
           > Use .ipk for OpenWrt 24.10 or earlier, and .apk for OpenWrt 25.12 or later.
 
           <details open>
-          <summary>Package List / 文件列表</summary>
+          <summary>Standard (UPX) — Package List / 标准版文件列表</summary>
 
-          ${full_table}
+          ${table_standard}
+
+          </details>
+
+          <details>
+          <summary>Tiny (Low Memory, UPX) — Package List / 极限精简版文件列表</summary>
+
+          ${table_tiny}
+
+          </details>
+
+          <details>
+          <summary>Full (No UPX) — Package List / 无压缩完整版文件列表</summary>
+
+          ${table_full}
 
           </details>
           "
