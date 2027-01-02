@@ -160,6 +160,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Test install.sh argument handling
         run: bash .github/scripts/test-install-scripts.sh
+      - name: Test feed docs sync
+        run: bash .github/scripts/test-sync-feed-docs.sh
       - name: Test install.sh helper functions
         run: |
           docker run --rm -v "$PWD:/repo:ro" busybox:1.36 sh /repo/.github/scripts/test-install-functions.sh /repo /repo/install.sh

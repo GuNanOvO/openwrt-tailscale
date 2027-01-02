@@ -113,6 +113,8 @@ sh install.sh --update --yes
 
 ::: tip Uninstall note
 If another package depends on `tailscale` in the package manager (e.g. `luci-app-tailscale-community`), the removal is refused. The script detects this and **aborts the uninstall, restoring the service**, so dependent packages are not broken; remove the dependent package first and retry.
+
+A normal uninstall also removes the cron auto-update job and helper scripts created by the installer (`/usr/sbin/tailscale-update-check`, `/usr/sbin/tailscale-install.sh`) plus package-manager backup configs such as `/etc/config/tailscale-opkg`. The installer downloaded to `/usr/sbin/install.sh` is kept so it can be reused for a reinstall.
 :::
 
 ## Build Variant Selection & Switching

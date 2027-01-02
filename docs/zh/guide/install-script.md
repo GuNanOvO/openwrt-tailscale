@@ -112,6 +112,8 @@ sh install.sh --update --yes
 
 ::: tip 卸载说明
 如果包管理器中的 `tailscale` 被其他包依赖（例如 `luci-app-tailscale-community`），卸载会被包管理器拒绝。脚本检测到后会**中止卸载并恢复服务**，避免依赖它的包损坏；请先卸载依赖包后再重试。
+
+正常卸载会同时清理脚本创建的 cron 自动更新任务及其辅助脚本（`/usr/sbin/tailscale-update-check`、`/usr/sbin/tailscale-install.sh`），以及包管理器残留的备份配置（如 `/etc/config/tailscale-opkg`）。下载到 `/usr/sbin/install.sh` 的安装脚本会保留，便于后续重新安装。
 :::
 
 ## 构建版本选择与切换
