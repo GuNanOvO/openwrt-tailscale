@@ -102,6 +102,12 @@ set_variant() {
     return 0
 }
 
+# Function: Trim whitespace from user input (works with OpenWrt BusyBox tr
+# builds that omit POSIX character classes)
+trim_input() {
+    printf '%s' "$1" | tr -d ' \r\n\t'
+}
+
 # Function: Auto-select installed variant unless --variant was explicitly passed
 auto_select_installed_variant() {
     if [ "$VARIANT_EXPLICIT" != "true" ] && [ -n "$TAILSCALE_LOCAL_VARIANT" ]; then
@@ -143,6 +149,12 @@ check_package_manager() {
     fi
 }
 
+# Function: Remove package-manager config/init backup files (tailscale-opkg, *.apk-new, etc.)
+cleanup_package_backups() {
+    rm -f /etc/config/tailscale-opkg /etc/config/tailscale.apk-new /etc/config/tailscale.opkg-new \
+        /etc/init.d/tailscale.apk-new /etc/init.d/tailscale.opkg-new 2>/dev/null || true
+}
+
 # Function: drop the tailscale entry from the package manager (mode conversion).
 # Removing files but keeping the DB entry makes a same-version reinstall a
 # no-op with no binaries; the config is backed up and restored
@@ -161,6 +173,7 @@ pkg_remove_tailscale() {
         mv "$cfg_backup" "/etc/config/tailscale" 2>/dev/null || true
     fi
     rm -f "/tmp/tailscale.conf.convert-backup" 2>/dev/null || true
+    cleanup_package_backups
 }
 
 # Function: Get Device Architecture
@@ -229,7 +242,7 @@ check_tailscale_install_status() {
         raw_ver_out=$(tailscale version 2>/dev/null)
         version_output=$(printf '%s\n' "$raw_ver_out" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' | head -n 1 | sed 's/-\([0-9][0-9]*\)$/-r\1/')
         if [ -z "$version_output" ]; then
-            version_output=$(printf '%s\n' "$raw_ver_out" | head -n 1 | tr -d '[:space:]')
+            version_output=$(printf '%s\n' "$raw_ver_out" | head -n 1 | tr -d ' \r\n\t')
         fi
         [ -n "$version_output" ] && TAILSCALE_LOCAL_VERSION="$version_output"
         case "$raw_ver_out" in
@@ -289,7 +302,7 @@ check_tailscale_install_status() {
                 raw_ver_out=$(tailscale version 2>/dev/null)
                 version_output=$(printf '%s\n' "$raw_ver_out" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' | head -n 1 | sed 's/-\([0-9][0-9]*\)$/-r\1/')
                 if [ -z "$version_output" ]; then
-                    version_output=$(printf '%s\n' "$raw_ver_out" | head -n 1 | tr -d '[:space:]')
+                    version_output=$(printf '%s\n' "$raw_ver_out" | head -n 1 | tr -d ' \r\n\t')
                 fi
                 [ -n "$version_output" ] && TAILSCALE_LOCAL_VERSION="$version_output"
                 case "$raw_ver_out" in
@@ -303,7 +316,7 @@ check_tailscale_install_status() {
 
     if [ -z "$TAILSCALE_LOCAL_VARIANT" ] && { [ "$IS_TAILSCALE_INSTALLED" = "true" ] || [ "${DOWNLOAD_ONLY:-false}" = "true" ]; } && [ -f "$TAILSCALE_VARIANT_MARKER" ]; then
         local marker_variant
-        marker_variant=$(head -n 1 "$TAILSCALE_VARIANT_MARKER" 2>/dev/null | tr -d '[:space:]')
+        marker_variant=$(head -n 1 "$TAILSCALE_VARIANT_MARKER" 2>/dev/null | tr -d ' \r\n\t')
         case "$marker_variant" in
             standard|tiny|full) TAILSCALE_LOCAL_VARIANT="$marker_variant" ;;
         esac
@@ -584,6 +597,13 @@ remove() {
         exit 1
     fi
 
+    # Remove cron integration created by this script, but keep the
+    # user-managed installer at /usr/sbin/install.sh
+    if grep -q "$CRON_ID" /etc/crontabs/root 2>/dev/null \
+        || [ -e "$CRON_SCRIPT" ] || [ -e "/usr/sbin/tailscale-install.sh" ]; then
+        cron_remove
+    fi
+
     # Clean up binary installation path files if in binary mode
     if [ "$TAILSCALE_INSTALL_STATUS" = "binary" ]; then
         local binary_path=""
@@ -615,6 +635,7 @@ remove() {
 
     # Clean up install mode and variant markers
     rm -f "$TAILSCALE_MODE_MARKER" "$TAILSCALE_VARIANT_MARKER" 2>/dev/null || true
+    cleanup_package_backups
 
     echo "[INFO]: Deleting tailscale virtual network interface..."
     ip link delete tailscale0
@@ -701,6 +722,11 @@ clean_old_installation() {
         local bin_path
         bin_path=$(cat "$TAILSCALE_MODE_MARKER" 2>/dev/null | cut -d':' -f2)
         if [ -n "$bin_path" ] && [ "$bin_path" != "/usr/sbin" ]; then
+            # Restore the canonical init path first so package post-install
+            # hooks cannot invoke the custom path after its binary is removed.
+            if [ -f "/etc/init.d/tailscale" ]; then
+                sed -i "s|${bin_path}/tailscaled|/usr/sbin/tailscaled|g" "/etc/init.d/tailscale" 2>/dev/null || true
+            fi
             echo "[INFO]: Cleaning binary installation files: ${bin_path}"
             rm -f "${bin_path}/tailscale" "${bin_path}/tailscaled" 2>/dev/null || true
         fi
@@ -2632,7 +2658,7 @@ select_variant_menu() {
     echo "└──────────────────────────────────────────────────────────┘"
     echo ""
     read -r -p "Select variant (1-3, Enter to cancel): " v_choice
-    v_choice="$(printf '%s' "$v_choice" | tr -d '[:space:]')"
+    v_choice="$(trim_input "$v_choice")"
     local new_variant=""
     case "$v_choice" in
         1) new_variant="standard" ;;
@@ -2796,7 +2822,7 @@ option_menu() {
         echo ""
 
         read -r -p "│ Please enter option (1 ~ $option_index): " choice
-        choice="$(printf '%s' "$choice" | tr -d '[:space:]')"
+        choice="$(trim_input "$choice")"
         echo ""
         echo ""
 

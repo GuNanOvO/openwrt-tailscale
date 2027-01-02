@@ -243,6 +243,26 @@ auto_select_installed_variant
 VARIANT_EXPLICIT="false"
 set_variant "standard" >/dev/null
 
+# Leaving binary mode must restore the canonical init path before the custom
+# binary is removed, so package post-install hooks cannot call a missing path.
+status_reset
+mkdir -p /tmp/binary-ts /etc/init.d
+printf 'binary\n' > /tmp/binary-ts/tailscaled
+printf 'binary:/tmp/binary-ts\n' > "$TAILSCALE_MODE_MARKER"
+cat > /etc/init.d/tailscale <<'INIT'
+#!/bin/sh
+procd_set_param command /tmp/binary-ts/tailscaled
+INIT
+IS_TAILSCALE_INSTALLED="true"
+clean_old_installation >/dev/null
+[ ! -e /tmp/binary-ts/tailscaled ] || fail "clean_old_installation left custom binary"
+[ ! -e "$TAILSCALE_MODE_MARKER" ] || fail "clean_old_installation left mode marker"
+grep -q '/usr/sbin/tailscaled' /etc/init.d/tailscale || fail "init path was not restored to /usr/sbin/tailscaled"
+if grep -q '/tmp/binary-ts/tailscaled' /etc/init.d/tailscale; then
+    fail "init still points at removed custom binary"
+fi
+rm -f /etc/init.d/tailscale
+
 # check_tailscale_install_status variant detection + marker fallback
 cat > "$mocks/tailscale" <<'MOCK'
 #!/bin/sh
@@ -277,7 +297,38 @@ printf '#!/bin/sh\nexec /tmp/tailscaled "$@"\n' > /usr/sbin/tailscaled
 TAILSCALE_LOCAL_VARIANT=""
 check_tailscale_install_status >/dev/null || true
 [ "$TAILSCALE_LOCAL_VARIANT" = "tiny" ] || fail "variant fallback from marker: $TAILSCALE_LOCAL_VARIANT"
+
+# OpenWrt BusyBox often builds tr without POSIX character classes; menu input
+# trimming and variant-marker fallback must not rely on [:space:].
+real_tr="$(command -v tr)"
+mkdir -p "$mocks/limited-tr"
+cat > "$mocks/limited-tr/tr" <<MOCK
+#!/bin/sh
+for arg in "\$@"; do
+    case "\$arg" in
+        *'[:space:]'*)
+            echo "tr: character class not supported" >&2
+            exit 1
+            ;;
+    esac
+done
+exec "$real_tr" "\$@"
+MOCK
+chmod +x "$mocks/limited-tr/tr"
+PATH="$mocks/limited-tr:$mocks:$orig_path"
+if ! type trim_input >/dev/null 2>&1; then
+    fail "trim_input helper missing"
+fi
+[ "$(trim_input ' 2 ')" = "2" ] || fail "trim_input did not trim whitespace"
+[ "$(trim_input '2a')" = "2a" ] || fail "trim_input stripped non-whitespace characters"
+rm -f /usr/sbin/tailscaled "$mocks/tailscale" /tmp/tailscaled
+printf '#!/bin/sh\nexec /tmp/tailscaled "$@"\n' > /usr/sbin/tailscaled
+printf 'standard\n' > /usr/sbin/.tailscale_variant
+TAILSCALE_LOCAL_VARIANT=""
+check_tailscale_install_status >/dev/null || true
+[ "$TAILSCALE_LOCAL_VARIANT" = "standard" ] || fail "standard variant fallback from marker: $TAILSCALE_LOCAL_VARIANT"
 rm -f /usr/sbin/tailscaled /usr/sbin/.tailscale_variant
+PATH="$mocks:$orig_path"
 
 # get_tailscale_info with full variant (must hit openwrt-tailscale-full and not require bin.size)
 mkdir -p "$mocks/wget-full"
@@ -354,5 +405,36 @@ TAILSCALE_LOCAL_VERSION="1.2.3"; TAILSCALE_LATEST_VERSION="1.2.4"; MOCK_STATUS="
 reset_cron; cron_check_update; grep -q persistent "$cron_called" || fail "cron did not update an idle peer"
 TAILSCALE_LOCAL_VERSION="1.2.3"; TAILSCALE_LATEST_VERSION="1.2.4"; MOCK_STATUS="100.64.0.1 active"; export MOCK_STATUS
 reset_cron; cron_check_update; [ ! -s "$cron_called" ] || fail "cron updated with an active peer"
+
+# Uninstall must remove cron integration and package-manager config backups,
+# while keeping the user-managed installer at /usr/sbin/install.sh.
+mkdir -p /etc/crontabs /etc/config /etc/init.d /usr/sbin
+printf '0 4 * * * /usr/sbin/tailscale-update-check >/dev/null 2>&1 %s\n' "$CRON_ID" > /etc/crontabs/root
+printf '#!/bin/sh\n' > "$CRON_SCRIPT"
+printf '#!/bin/sh\n' > /usr/sbin/tailscale-install.sh
+printf '#!/bin/sh\n' > /usr/sbin/install.sh
+printf 'backup\n' > /etc/config/tailscale-opkg
+printf 'config\n' > /etc/config/tailscale
+printf '#!/bin/sh\n' > /etc/init.d/tailscale
+if ! (
+    tailscale_stoper() { :; }
+    ip() { :; }
+    script_exit() { exit 0; }
+    YES_MODE="true"
+    TAILSCALE_INSTALL_STATUS="temp"
+    PACKAGE_MANAGER="opkg"
+    PATH="$mocks/opkg:$mocks:$orig_path"
+    remove
+) >/dev/null 2>&1; then
+    fail "remove() failed in uninstall cleanup test"
+fi
+if grep -q "$CRON_ID" /etc/crontabs/root 2>/dev/null; then
+    fail "uninstall left cron entry"
+fi
+[ ! -e "$CRON_SCRIPT" ] || fail "uninstall left cron script"
+[ ! -e /usr/sbin/tailscale-install.sh ] || fail "uninstall left cron installer snapshot"
+[ ! -e /etc/config/tailscale-opkg ] || fail "uninstall left opkg config backup"
+[ -f /usr/sbin/install.sh ] || fail "uninstall removed user installer /usr/sbin/install.sh"
+rm -f /etc/crontabs/root /usr/sbin/install.sh /etc/config/tailscale /etc/init.d/tailscale
 
 echo "install helper checks passed: $script"

@@ -133,6 +133,11 @@ https://raw.githubusercontent.com/${ACTIVE_REPO}/refs/heads/feed"
     return 0
 }
 
+# 函数：去除用户输入中的空白字符（兼容禁用 POSIX 字符类的 OpenWrt BusyBox tr）
+trim_input() {
+    printf '%s' "$1" | tr -d ' \r\n\t'
+}
+
 # 函数：未显式指定 --variant 时自动沿用本机已安装版本
 auto_select_installed_variant() {
     if [ "$VARIANT_EXPLICIT" != "true" ] && [ -n "$TAILSCALE_LOCAL_VARIANT" ]; then
@@ -173,6 +178,12 @@ check_package_manager() {
     fi
 }
 
+# 函数：清理包管理器生成的配置/init 备份文件（tailscale-opkg、*.apk-new 等）
+cleanup_package_backups() {
+    rm -f /etc/config/tailscale-opkg /etc/config/tailscale.apk-new /etc/config/tailscale.opkg-new \
+        /etc/init.d/tailscale.apk-new /etc/init.d/tailscale.opkg-new 2>/dev/null || true
+}
+
 # 函数：移除包管理器中的 tailscale 记录（模式转换时调用）
 # 只删旧文件不删记录会导致同版本重装被跳过、文件缺失; 配置先备份后恢复
 pkg_remove_tailscale() {
@@ -190,6 +201,7 @@ pkg_remove_tailscale() {
         mv "$cfg_backup" "/etc/config/tailscale" 2>/dev/null || true
     fi
     rm -f "/tmp/tailscale.conf.convert-backup" 2>/dev/null || true
+    cleanup_package_backups
 }
 
 # 函数：获取设备架构
@@ -258,7 +270,7 @@ check_tailscale_install_status() {
         raw_ver_out=$(tailscale version 2>/dev/null)
         version_output=$(printf '%s\n' "$raw_ver_out" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' | head -n 1 | sed 's/-\([0-9][0-9]*\)$/-r\1/')
         if [ -z "$version_output" ]; then
-            version_output=$(printf '%s\n' "$raw_ver_out" | head -n 1 | tr -d '[:space:]')
+            version_output=$(printf '%s\n' "$raw_ver_out" | head -n 1 | tr -d ' \r\n\t')
         fi
         [ -n "$version_output" ] && TAILSCALE_LOCAL_VERSION="$version_output"
         case "$raw_ver_out" in
@@ -318,7 +330,7 @@ check_tailscale_install_status() {
                 raw_ver_out=$(tailscale version 2>/dev/null)
                 version_output=$(printf '%s\n' "$raw_ver_out" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+' | head -n 1 | sed 's/-\([0-9][0-9]*\)$/-r\1/')
                 if [ -z "$version_output" ]; then
-                    version_output=$(printf '%s\n' "$raw_ver_out" | head -n 1 | tr -d '[:space:]')
+                    version_output=$(printf '%s\n' "$raw_ver_out" | head -n 1 | tr -d ' \r\n\t')
                 fi
                 [ -n "$version_output" ] && TAILSCALE_LOCAL_VERSION="$version_output"
                 case "$raw_ver_out" in
@@ -332,7 +344,7 @@ check_tailscale_install_status() {
 
     if [ -z "$TAILSCALE_LOCAL_VARIANT" ] && { [ "$IS_TAILSCALE_INSTALLED" = "true" ] || [ "${DOWNLOAD_ONLY:-false}" = "true" ]; } && [ -f "$TAILSCALE_VARIANT_MARKER" ]; then
         local marker_variant
-        marker_variant=$(head -n 1 "$TAILSCALE_VARIANT_MARKER" 2>/dev/null | tr -d '[:space:]')
+        marker_variant=$(head -n 1 "$TAILSCALE_VARIANT_MARKER" 2>/dev/null | tr -d ' \r\n\t')
         case "$marker_variant" in
             standard|tiny|full) TAILSCALE_LOCAL_VARIANT="$marker_variant" ;;
         esac
@@ -657,6 +669,12 @@ remove() {
         exit 1
     fi
 
+    # 清理脚本创建的 cron 自动更新任务及辅助脚本（不删除用户下载的 /usr/sbin/install.sh）
+    if grep -q "$CRON_ID" /etc/crontabs/root 2>/dev/null \
+        || [ -e "$CRON_SCRIPT" ] || [ -e "/usr/sbin/tailscale-install.sh" ]; then
+        cron_remove
+    fi
+
     # 如果是二进制安装模式，清理二进制安装路径下的文件
     if [ "$TAILSCALE_INSTALL_STATUS" = "binary" ]; then
         local binary_path=""
@@ -688,6 +706,7 @@ remove() {
 
     # 清理安装模式与变体标记
     rm -f "$TAILSCALE_MODE_MARKER" "$TAILSCALE_VARIANT_MARKER" 2>/dev/null || true
+    cleanup_package_backups
 
     echo "[INFO]: 删除tailscale虚拟网卡..."
     ip link delete tailscale0
@@ -773,6 +792,10 @@ clean_old_installation() {
         local bin_path
         bin_path=$(cat "$TAILSCALE_MODE_MARKER" 2>/dev/null | cut -d':' -f2)
         if [ -n "$bin_path" ] && [ "$bin_path" != "/usr/sbin" ]; then
+            # 先恢复 init 中的标准路径，避免后续包安装 post-install 调用已删除的自定义路径
+            if [ -f "/etc/init.d/tailscale" ]; then
+                sed -i "s|${bin_path}/tailscaled|/usr/sbin/tailscaled|g" "/etc/init.d/tailscale" 2>/dev/null || true
+            fi
             echo "[INFO]: 清理二进制安装文件: ${bin_path}"
             rm -f "${bin_path}/tailscale" "${bin_path}/tailscaled" 2>/dev/null || true
         fi
@@ -2687,7 +2710,7 @@ select_variant_menu() {
     echo "└──────────────────────────────────────────────────────┘"
     echo ""
     read -r -p "请选择版本 (1-3, 回车取消): " v_choice
-    v_choice="$(printf '%s' "$v_choice" | tr -d '[:space:]')"
+    v_choice="$(trim_input "$v_choice")"
     local new_variant=""
     case "$v_choice" in
         1) new_variant="standard" ;;
@@ -2852,7 +2875,7 @@ option_menu() {
         echo ""
 
         read -r -p "│ 请输入选项(1 ~ $option_index): " choice
-        choice="$(printf '%s' "$choice" | tr -d '[:space:]')"
+        choice="$(trim_input "$choice")"
         echo ""
         echo ""
 
