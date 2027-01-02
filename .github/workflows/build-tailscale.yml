@@ -54,6 +54,7 @@ jobs:
   verify:
     name: Verify x86_64 artifact
     needs: [build]
+    if: ${{ contains(fromJSON(inputs.platforms), 'x86_64') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -363,7 +364,7 @@ jobs:
   release:
     name: Create Release
     needs: [build, verify]
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'repository_dispatch' || (inputs.publish == true && inputs.platforms == '' && (inputs.ref == '' || inputs.ref == 'refs/heads/main'))) }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'repository_dispatch' || (inputs.publish == true && inputs.platforms == '' && (inputs.ref == '' || inputs.ref == 'refs/heads/main'))) && !cancelled() && needs.verify.result != 'failure' }}
     concurrency:
       group: tailscale-publish-${{ github.ref }}
       cancel-in-progress: false
