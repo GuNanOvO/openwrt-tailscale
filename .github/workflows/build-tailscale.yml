@@ -36,6 +36,8 @@ env:
   REPO_TINY: "GuNanOvO/openwrt-tailscale-tiny"
   REPO_FULL: "GuNanOvO/openwrt-tailscale-full"
   ARTIFACT_DIR: "artifacts"
+  OPENWRT_IPK_SDK: "24.10.8"
+  OPENWRT_APK_SDK: "25.12.7"
 
 jobs:
   build:
@@ -69,7 +71,7 @@ jobs:
       - name: Verify package and binary
         run: bash .github/scripts/verify-smoke-artifact.sh verify-artifacts x86_64
 
-  # Deploy To Feed Barch
+  # Deploy To Feed Branch
 
   deploy:
     name: Deploy Feed
@@ -187,10 +189,9 @@ jobs:
           for arch_dir in ../${{ env.ARTIFACT_DIR }}/*/; do
             [ -d "$arch_dir" ] || continue
             arch=$(basename "$arch_dir")
-            if [ -d "${arch_dir}/standard" ]; then
-              mkdir -p "./${arch}"
-              cp -r "${arch_dir}/standard/"* "./${arch}/"
-            fi
+            mkdir -p "./${arch}"
+            [ -d "${arch_dir}/standard/${OPENWRT_IPK_SDK}" ] && cp -r "${arch_dir}/standard/${OPENWRT_IPK_SDK}/"* "./${arch}/" 2>/dev/null || true
+            [ -d "${arch_dir}/standard/${OPENWRT_APK_SDK}" ] && cp -r "${arch_dir}/standard/${OPENWRT_APK_SDK}/"* "./${arch}/" 2>/dev/null || true
           done
 
           # Generate package-manifest.json for the VitePress Packages page
@@ -299,10 +300,9 @@ jobs:
               [ -d "$arch_dir" ] || continue
               local arch
               arch="$(basename "$arch_dir")"
-              if [ -d "${arch_dir}/${variant}" ]; then
-                mkdir -p "./${arch}"
-                cp -r "${arch_dir}/${variant}/"* "./${arch}/"
-              fi
+              mkdir -p "./${arch}"
+              [ -d "${arch_dir}/${variant}/${OPENWRT_IPK_SDK}" ] && cp -r "${arch_dir}/${variant}/${OPENWRT_IPK_SDK}/"* "./${arch}/" 2>/dev/null || true
+              [ -d "${arch_dir}/${variant}/${OPENWRT_APK_SDK}" ] && cp -r "${arch_dir}/${variant}/${OPENWRT_APK_SDK}/"* "./${arch}/" 2>/dev/null || true
             done
 
             VARIANT_NAME="$variant" python3 << 'PYEOF'
@@ -377,6 +377,7 @@ jobs:
       RELEASE_VERSION: ${{ needs.build.outputs.version }}
       RELEASE: ${{ needs.build.outputs.release }}
       BUILD_DATE: ${{ needs.build.outputs.date }}
+      OPENWRT_SDK_KIND: ${{ needs.build.outputs.sdk_kind }}
     steps:
 
       # PREPARE ARTIFACTS
@@ -418,30 +419,30 @@ jobs:
             local arch="$2"
             local variant="$3"
             local prefix="$4"
-            local vdir="${arch_dir%/}/${variant}"
-            local ipk_old="${vdir}/tailscale-${RELEASE_VERSION}-r${RELEASE}.ipk"
-            local apk_old="${vdir}/tailscale-${RELEASE_VERSION}-r${RELEASE}.apk"
-            local ipk_name="${prefix}_${RELEASE_VERSION}_${arch}.ipk"
-            local apk_name="${prefix}_${RELEASE_VERSION}_${arch}.apk"
-            local ipk_link="—"
-            local apk_link="—"
+            local vdir_base="${arch_dir%/}/${variant}"
+            local links=""
 
-            if [ -d "$vdir" ]; then
-              if [ -f "$ipk_old" ]; then
-                mv "$ipk_old" "${vdir}/${ipk_name}"
-                ipk_link="[IPK](${base_url}/${ipk_name})"
-              fi
-              if [ -f "$apk_old" ]; then
-                mv "$apk_old" "${vdir}/${apk_name}"
-                apk_link="[APK](${base_url}/${apk_name})"
-              fi
-            fi
+            while IFS='|' read -r tag kind skip; do
+              [ -z "$tag" ] && continue
+              local vdir="${vdir_base}/${tag}"
+              local ext="$kind" # "ipk" or "apk"
+              local old="${vdir}/tailscale-${RELEASE_VERSION}-r${RELEASE}.${ext}"
+              [ -f "$old" ] || continue
 
-            if [ "$ipk_link" = "—" ] && [ "$apk_link" = "—" ]; then
-              printf '%s' "—"
-            else
-              printf '%s · %s' "$ipk_link" "$apk_link"
-            fi
+              # only suffix the filename when more than one producer shares the same ext;
+              # simplest generically-correct rule: always include tag, so it never depends
+              # on how many entries of that kind currently exist
+              local new_name="${prefix}_${RELEASE_VERSION}_${arch}_${tag}.${ext}"
+              mv "$old" "${vdir}/${new_name}"
+              local label
+              case "$ext" in
+                ipk) label="IPK" ;;
+                apk) label="APK" ;;
+              esac
+              links="${links}${links:+ · }[${label} (${tag})](${base_url}/${new_name})"
+            done <<< "$OPENWRT_SDK_KIND"
+
+            [ -n "$links" ] && printf '%s' "$links" || printf '%s' "—"
           }
 
           table_rows=""

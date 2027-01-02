@@ -9,7 +9,8 @@
 
 PKG_VERSION="$1"
 TARGET_ARCH="$2"
-echo "Arch: $TARGET_ARCH, Version: $PKG_VERSION"
+SDK_VERSION="$3"
+echo "Arch: $TARGET_ARCH, Version: $PKG_VERSION, SDK Version: $SDK_VERSION"
 
 set -e
 cd /builder
@@ -104,7 +105,7 @@ for variant in $TS_VARIANTS; do
         # smoke builds: generate an unsigned index instead of requiring key-build
         make package/index CONFIG_SIGNED_PACKAGES= -j"$(nproc)" V=s
     else
-        cp /builder/keys/key-build.sec /builder/key-build
+        cp /builder/keys_repo/key-build.sec /builder/key-build
         make package/index -j"$(nproc)" V=s
     fi
 
@@ -125,7 +126,7 @@ for variant in $TS_VARIANTS; do
         fi
     fi
 
-    VARIANT_DIR="/builder/bin/variants/${variant}/${TARGET_ARCH}"
+    VARIANT_DIR="/builder/bin/variants/${variant}/${TARGET_ARCH}-${SDK_VERSION}"
     mkdir -p "$VARIANT_DIR"
     cp "$IPK_FINAL" "${BASE_OUT_DIR}/Packages" "${BASE_OUT_DIR}/Packages.gz" "$VARIANT_DIR/"
     if [ "$SKIP_SIGNING" != "1" ]; then

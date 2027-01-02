@@ -9,7 +9,8 @@
 
 PKG_VERSION="$1"
 TARGET_ARCH="$2"
-echo "Arch: $TARGET_ARCH, Version: $PKG_VERSION"
+SDK_VERSION="$3"
+echo "Arch: $TARGET_ARCH, Version: $PKG_VERSION, SDK Version: $SDK_VERSION"
 
 set -e
 cd /builder
@@ -103,8 +104,8 @@ for variant in $TS_VARIANTS; do
         else
             /builder/staging_dir/host/bin/apk mkndx \
                 --output packages.adb \
-                --sign-key /builder/keys/key-build.rsa \
-                --keys-dir /builder/keys/ \
+                --sign-key /builder/keys_repo/key-build.rsa \
+                --keys-dir /builder/keys_repo/ \
                 --allow-untrusted \
                 "$(basename "$SDK_APK")"
         fi
@@ -117,7 +118,7 @@ for variant in $TS_VARIANTS; do
         exit 1
     fi
 
-    VARIANT_DIR="/builder/bin/variants/${variant}/${TARGET_ARCH}"
+    VARIANT_DIR="/builder/bin/variants/${variant}/${TARGET_ARCH}-${SDK_VERSION}"
     mkdir -p "$VARIANT_DIR"
     cp "$SDK_APK" "${BASE_OUT_DIR}/packages.adb" "$VARIANT_DIR/"
     if [ "$variant" != "full" ] && [ -f "${BASE_OUT_DIR}/tailscaled" ] && [ ! -f "${VARIANT_DIR}/tailscaled" ]; then
